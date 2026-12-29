@@ -63,6 +63,7 @@ android {
             isReturnDefaultValues = true
             all {
                 it.useJUnitPlatform()
+                it.maxHeapSize = "2g"
             }
         }
     }

@@ -62,6 +62,7 @@ data class VersahudUiState(
     val pairedDevicesLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADING,
     val pairedDevicesLoadError: Boolean = false,
     val fuelTankCapacityLiters: Double? = null,
+    val tripSaveError: Boolean = false,
     val obdReadiness: ObdCommandReadiness? = null
 ) {
     val isStartupReady: Boolean
