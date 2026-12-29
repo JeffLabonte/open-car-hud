@@ -150,8 +150,15 @@ class BluetoothObdRepository @Inject constructor(
 
     private suspend fun <T> runCommand(block: suspend () -> T?): T? = withContext(ioDispatcher) {
         if (!isConnected()) return@withContext null
-        socketMutex.withLock {
-            block()
+        try {
+            socketMutex.withLock {
+                block()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "PID command failed", e)
+            null
         }
     }
 

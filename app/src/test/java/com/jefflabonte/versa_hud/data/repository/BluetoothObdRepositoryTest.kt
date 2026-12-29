@@ -118,6 +118,40 @@ class BluetoothObdRepositoryTest {
     }
 
     @Test
+    fun `one PID failure preserves successful fields in the same snapshot`() =
+        runTest(testDispatcher) {
+            val scope = monitoringScope()
+            val repository = createRepository(scope)
+            socket.connected = true
+            socket.respond("ATZ", "ELM327 v1.5")
+            listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0").forEach {
+                socket.respond(it, "OK")
+            }
+            repository.connect(device)
+            advanceUntilIdle()
+
+            socket.respond("010D", "410D3C")
+            socket.respond("010C", "NO DATA")
+            socket.respond("012F", "412FFF")
+            socket.respond("0105", "410582")
+            socket.respond("015E", "415E0100")
+
+            repository.startMonitoring(intervalMs = 1000L)
+            advanceTimeBy(500L)
+
+            repository.metricsFlow.test {
+                val metrics = awaitItem()!!
+                assertEquals(60, metrics.speed)
+                assertNull(metrics.rpm)
+                assertEquals(100f, metrics.fuelLevel!!)
+                assertEquals(90, metrics.coolantTemperature)
+                assertEquals(12.8, metrics.fuelRate!!, 0.001)
+            }
+
+            scope.cancel()
+        }
+
+    @Test
     fun `startMonitoring emits repeated equal-valued snapshots`() = runTest(testDispatcher) {
         val scope = monitoringScope()
         val repository = createRepository(scope)

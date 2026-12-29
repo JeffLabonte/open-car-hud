@@ -100,6 +100,7 @@ class VersahudViewModel @Inject constructor(
     private var lastConnectionDevice: BluetoothDevice? = null
     private var lastConnectionTarget: DeviceUi? = null
     private var recoveryOverlayRequested = false
+    private var reconnectCancelledByUser = false
 
     init {
         Log.d(TAG, "ViewModel initialized")
@@ -171,7 +172,8 @@ class VersahudViewModel @Inject constructor(
 
         // Startup auto-reconnect (SPEC 4): restore the last used OBD adapter.
         if (_uiState.value.connectionStatus == ConnectionStatus.DISCONNECTED &&
-            reconnectJob?.isActive != true
+            reconnectJob?.isActive != true &&
+            !reconnectCancelledByUser
         ) {
             connectionJob = viewModelScope.launch {
                 manageConnectionUseCase.getSavedDevice()?.let { connectToDevice(it) }
@@ -231,6 +233,7 @@ class VersahudViewModel @Inject constructor(
 
     fun connectToDevice(device: BluetoothDevice) {
         Log.i(TAG, "Connecting to device")
+        reconnectCancelledByUser = false
         lastConnectionDevice = device
         lastConnectionTarget = DeviceUi(
             address = device.address,
@@ -347,6 +350,7 @@ class VersahudViewModel @Inject constructor(
     /** User-initiated stop of any connect/reconnect attempt. */
     fun cancelReconnect() {
         recoveryOverlayRequested = false
+        reconnectCancelledByUser = true
         connectionAttempt++
         connectionJob?.cancel()
         connectionJob = null
@@ -420,12 +424,17 @@ class VersahudViewModel @Inject constructor(
         while (true) {
             val current = _uiState.value
             val tripActive = current.tripData.isInitialized && current.tripData.endTimeMillis == null
+            val recoveryActive =
+                current.connectionStatus == ConnectionStatus.OFFLINE ||
+                    current.connectionStatus == ConnectionStatus.RECONNECT_STOPPED
             val next = if (tripActive) {
                 current.copy(
                     connectionStatus = ConnectionStatus.OFFLINE,
                     isCarOn = false,
                     tripData = current.tripData.copy(endTimeMillis = now)
                 )
+            } else if (recoveryActive) {
+                current
             } else {
                 current.copy(connectionStatus = ConnectionStatus.DISCONNECTED)
             }
@@ -474,9 +483,16 @@ class VersahudViewModel @Inject constructor(
                 if (!tripToSave.isInitialized || tripSaved) return@withLock
                 if (tripToSave.distanceKm <= 0.0 && tripToSave.fuelConsumedLiters <= 0.0) return@withLock
 
-                tripRepository.insertTrip(tripToSave)
-                tripSaved = true
-                Log.i(TAG, "Trip summary saved")
+                try {
+                    tripRepository.insertTrip(tripToSave)
+                    tripSaved = true
+                    _uiState.update { it.copy(tripSaveError = false) }
+                    Log.i(TAG, "Trip summary saved")
+                } catch (e: Exception) {
+                    tripSaved = false
+                    _uiState.update { it.copy(tripSaveError = true) }
+                    Log.e(TAG, "Failed to save trip summary", e)
+                }
             }
         }
     }

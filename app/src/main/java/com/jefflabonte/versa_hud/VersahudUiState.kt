@@ -60,7 +60,8 @@ data class VersahudUiState(
     val pairedDevices: List<DeviceUi> = emptyList(),
     val pairedDevicesLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADING,
     val pairedDevicesLoadError: Boolean = false,
-    val fuelTankCapacityLiters: Double? = null
+    val fuelTankCapacityLiters: Double? = null,
+    val tripSaveError: Boolean = false
 ) {
     val isStartupReady: Boolean
         get() = permissionsChecked && startupInitializationComplete

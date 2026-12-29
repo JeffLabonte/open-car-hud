@@ -509,12 +509,18 @@ class VersahudViewModelTest {
             advanceUntilIdle()
 
             coEvery { manageConnectionUseCase.isConnected() } returns false
+            coEvery { manageConnectionUseCase.getSavedDevice() } returns testDevice
+            coEvery { manageConnectionUseCase.connect(any()) } returns
+                Result.failure(Exception("nope"))
             metricsFlow.value = ObdMetrics(communicationDelayMs = 1L)
-            advanceUntilIdle()
+            advanceTimeBy(50L)
             metricsFlow.value = ObdMetrics(communicationDelayMs = 2L)
-            advanceUntilIdle()
+            advanceTimeBy(50L)
 
             coVerify(exactly = 1) { tripRepository.insertTrip(any()) }
+            assertEquals(ConnectionStatus.OFFLINE, viewModel.uiState.value.connectionStatus)
+            viewModel.cancelReconnect()
+            advanceUntilIdle()
         }
 
     @Test
@@ -590,6 +596,21 @@ class VersahudViewModelTest {
     }
 
     @Test
+    fun `permission resume does not reconnect after user cancellation`() = runTest(testDispatcher) {
+        coEvery { manageConnectionUseCase.getSavedDevice() } returns testDevice
+        coEvery { manageConnectionUseCase.connect(testDevice) } returns
+            Result.failure(Exception("nope"))
+
+        viewModel.cancelReconnect()
+        advanceUntilIdle()
+        viewModel.onPermissionsResult(granted = true)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { manageConnectionUseCase.connect(testDevice) }
+        assertEquals(ConnectionStatus.DISCONNECTED, viewModel.uiState.value.connectionStatus)
+    }
+
+    @Test
     fun `navigation methods update destination and nav visibility`() = runTest(testDispatcher) {
         viewModel.setDestination(AppDestinations.SUMMARY)
         advanceUntilIdle()
@@ -645,6 +666,26 @@ class VersahudViewModelTest {
         advanceUntilIdle()
 
         coVerify(exactly = 1) { tripRepository.insertTrip(any()) }
+    }
+
+    @Test
+    fun `save failure leaves trip unsaved and exposes error state`() = runTest(testDispatcher) {
+        coEvery { manageConnectionUseCase.isConnected() } returns true
+        metricsFlow.value = ObdMetrics(rpm = 1000, speed = 20)
+        advanceUntilIdle()
+        testNowMillis += 1000
+        metricsFlow.value = ObdMetrics(rpm = 1500, speed = 30)
+        advanceUntilIdle()
+
+        coEvery { tripRepository.insertTrip(any()) } throws IllegalStateException("disk failure")
+
+        viewModel.saveTripSummary()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.tripSaveError)
+        viewModel.saveTripSummary()
+        advanceUntilIdle()
+        coVerify(exactly = 2) { tripRepository.insertTrip(any()) }
     }
 
     @Test
