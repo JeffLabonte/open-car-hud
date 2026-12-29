@@ -131,24 +131,29 @@ class BluetoothObdRepositoryTest {
             advanceUntilIdle()
 
             socket.respond("010D", "410D3C")
-            socket.respond("010C", "NO DATA")
+            socket.throwOnWriteCommand = "010C"
             socket.respond("012F", "412FFF")
             socket.respond("0105", "410582")
             socket.respond("015E", "415E0100")
 
-            repository.startMonitoring(intervalMs = 1000L)
-            advanceTimeBy(500L)
+            try {
+                repository.startMonitoring(intervalMs = 1000L)
+                advanceTimeBy(500L)
+                repository.stopMonitoring()
+                advanceTimeBy(2_000L)
 
-            repository.metricsFlow.test {
-                val metrics = awaitItem()!!
-                assertEquals(60, metrics.speed)
-                assertNull(metrics.rpm)
-                assertEquals(100f, metrics.fuelLevel!!)
-                assertEquals(90, metrics.coolantTemperature)
-                assertEquals(12.8, metrics.fuelRate!!, 0.001)
+                repository.metricsFlow.test {
+                    val metrics = awaitItem()!!
+                    assertEquals(60, metrics.speed)
+                    assertNull(metrics.rpm)
+                    assertEquals(100f, metrics.fuelLevel!!)
+                    assertEquals(90, metrics.coolantTemperature)
+                    assertEquals(12.8, metrics.fuelRate!!, 0.001)
+                }
+                assertEquals(11, socket.writtenCommands.size)
+            } finally {
+                scope.cancel()
             }
-
-            scope.cancel()
         }
 
     @Test
@@ -314,14 +319,17 @@ class BluetoothObdRepositoryTest {
         repository.connect(device)
         advanceUntilIdle()
 
-        socket.throwOnAvailable = true
-        repository.startMonitoring(intervalMs = 1000L)
-        advanceUntilIdle()
+        try {
+            socket.throwOnAvailable = true
+            repository.startMonitoring(intervalMs = 1000L)
+            advanceTimeBy(500L)
 
-        assertEquals(1, socket.closeCount)
-        assertFalse(repository.isConnected())
-        assertNull(repository.metricsFlow.value)
-        scope.cancel()
+            assertEquals(1, socket.closeCount)
+            assertFalse(repository.isConnected())
+            assertNull(repository.metricsFlow.value)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
@@ -370,6 +378,7 @@ private class FakeObdSocket : ObdSocket {
     private val responsesByCommand = mutableMapOf<String, String>()
     private val readBuffer = ArrayDeque<Int>()
     var throwOnAvailable = false
+    var throwOnWriteCommand: String? = null
 
     fun respond(command: String, response: String) {
         responsesByCommand[command] = response
@@ -390,6 +399,7 @@ private class FakeObdSocket : ObdSocket {
     override fun write(data: ByteArray) {
         val command = data.decodeToString().trimEnd('\r')
         writtenCommands += command
+        if (command == throwOnWriteCommand) throw IOException("command failed")
         responsesByCommand[command]?.let { response ->
             (response + ">").forEach { readBuffer.add(it.code) }
         }

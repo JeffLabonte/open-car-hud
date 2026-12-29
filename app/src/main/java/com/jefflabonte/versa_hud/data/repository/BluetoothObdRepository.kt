@@ -154,9 +154,7 @@ class BluetoothObdRepository @Inject constructor(
             socketMutex.withLock {
                 block()
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
+        } catch (e: IOException) {
             Log.w(TAG, "PID command failed", e)
             null
         }
