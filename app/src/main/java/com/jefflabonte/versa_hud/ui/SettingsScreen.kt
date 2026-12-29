@@ -69,7 +69,8 @@ fun SettingsScreen(
     onFuelTankCapacityChanged: (Double?) -> Unit = {},
     savedTripsLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADED,
     onRetrySavedTrips: () -> Unit = {},
-    onReturnToMonitoring: () -> Unit = {}
+    onReturnToMonitoring: () -> Unit = {},
+    fleetSection: @Composable () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -204,6 +205,7 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
+        fleetSection()
 
         if (savedTripsLoadStatus == CollectionLoadStatus.LOADING) {
             Box(
@@ -385,6 +387,21 @@ private fun TripItem(trip: TripData, onDelete: () -> Unit) {
                     modifier = Modifier.weight(1f),
                     value = trip.coolantTempCurrent ?: "--"
                 )
+                trip.gpsDistanceKm?.let { gpsDistanceKm ->
+                    TripStat(
+                        label = stringResource(
+                            com.jefflabonte.versa_hud.R.string.trip_gps_distance
+                        ),
+                        modifier = Modifier.weight(1f),
+                        value = stringResource(
+                            com.jefflabonte.versa_hud.R.string.trip_distance_value,
+                            NumberFormat.getNumberInstance(locale).apply {
+                                minimumFractionDigits = 2
+                                maximumFractionDigits = 2
+                            }.format(gpsDistanceKm)
+                        )
+                    )
+                }
             }
         }
 

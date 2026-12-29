@@ -14,5 +14,6 @@ data class TripData(
     val fuelLevelCurrent: Float? = null,
     val startTimeMillis: Long? = null,
     val endTimeMillis: Long? = null,
-    val lastKnownTimestamp: Long? = null
+    val lastKnownTimestamp: Long? = null,
+    val gpsDistanceKm: Double? = null
 )

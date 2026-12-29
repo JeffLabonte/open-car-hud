@@ -15,7 +15,8 @@ data class TripEntity(
     val fuelLevelCurrent: Float?,
     val startTimeMillis: Long?,
     val endTimeMillis: Long?,
-    val lastKnownTimestamp: Long?
+    val lastKnownTimestamp: Long?,
+    val gpsDistanceKm: Double? = null
 )
 
 fun TripEntity.toDomain(): TripData = TripData(
@@ -29,7 +30,8 @@ fun TripEntity.toDomain(): TripData = TripData(
     fuelLevelCurrent = fuelLevelCurrent,
     startTimeMillis = startTimeMillis,
     endTimeMillis = endTimeMillis,
-    lastKnownTimestamp = lastKnownTimestamp
+    lastKnownTimestamp = lastKnownTimestamp,
+    gpsDistanceKm = gpsDistanceKm
 )
 
 fun TripData.toEntity(): TripEntity = TripEntity(
@@ -42,5 +44,6 @@ fun TripData.toEntity(): TripEntity = TripEntity(
     fuelLevelCurrent = fuelLevelCurrent,
     startTimeMillis = startTimeMillis,
     endTimeMillis = endTimeMillis,
-    lastKnownTimestamp = lastKnownTimestamp
+    lastKnownTimestamp = lastKnownTimestamp,
+    gpsDistanceKm = gpsDistanceKm
 )

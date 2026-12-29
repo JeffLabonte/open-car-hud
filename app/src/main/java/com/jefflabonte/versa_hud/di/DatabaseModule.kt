@@ -3,6 +3,8 @@ package com.jefflabonte.versa_hud.di
 import android.content.Context
 import androidx.room.Room
 import com.jefflabonte.versa_hud.data.local.AppDatabase
+import com.jefflabonte.versa_hud.data.local.FleetDao
+import com.jefflabonte.versa_hud.data.local.MIGRATION_1_2
 import com.jefflabonte.versa_hud.data.local.TripDao
 import dagger.Module
 import dagger.Provides
@@ -22,7 +24,12 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "versahud_db"
-        ).build()
+        ).addMigrations(MIGRATION_1_2).build()
+    }
+
+    @Provides
+    fun provideFleetDao(database: AppDatabase): FleetDao {
+        return database.fleetDao()
     }
 
     @Provides
