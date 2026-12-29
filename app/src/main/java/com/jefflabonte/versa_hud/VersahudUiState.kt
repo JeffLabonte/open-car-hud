@@ -1,5 +1,6 @@
 package com.jefflabonte.versa_hud
 
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.model.TripData
 
 /**
@@ -60,7 +61,8 @@ data class VersahudUiState(
     val pairedDevices: List<DeviceUi> = emptyList(),
     val pairedDevicesLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADING,
     val pairedDevicesLoadError: Boolean = false,
-    val fuelTankCapacityLiters: Double? = null
+    val fuelTankCapacityLiters: Double? = null,
+    val obdReadiness: ObdCommandReadiness? = null
 ) {
     val isStartupReady: Boolean
         get() = permissionsChecked && startupInitializationComplete
@@ -69,6 +71,8 @@ data class VersahudUiState(
     val isReconnectRecoveryVisible: Boolean
         get() = connectionStatus == ConnectionStatus.OFFLINE ||
             connectionStatus == ConnectionStatus.RECONNECT_STOPPED
+    val fuelTankCapacityRequired: Boolean
+        get() = obdReadiness?.fuelRateAvailable == false && fuelTankCapacityLiters == null
 }
 
 /**

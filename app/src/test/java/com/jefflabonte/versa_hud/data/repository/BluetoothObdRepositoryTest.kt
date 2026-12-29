@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice
 import app.cash.turbine.test
 import com.jefflabonte.versa_hud.data.bluetooth.ObdSocket
 import com.jefflabonte.versa_hud.data.bluetooth.ObdSocketFactory
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CoroutineDispatcher
@@ -70,6 +71,64 @@ class BluetoothObdRepositoryTest {
             socket.writtenCommands
         )
     }
+
+    @Test
+    fun `readiness checks every setup and telemetry command`() = runTest(testDispatcher) {
+        val scope = monitoringScope()
+        val repository = createRepository(scope)
+        socket.respond("ATZ", "ELM327 v1.5")
+        socket.respond("ATE0", "ATE0\rOK")
+        listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0").forEach {
+            if (it != "ATE0") socket.respond(it, "OK")
+        }
+        assertTrue(repository.connect(device).isSuccess)
+        listOf(
+            "010D" to "410D00",
+            "010C" to "410C0000",
+            "012F" to "412F00",
+            "0105" to "410500",
+            "015E" to "415E0000"
+        ).forEach { (command, response) -> socket.respond(command, response) }
+
+        val readiness = repository.checkReadiness()
+
+        assertTrue(readiness.commandAvailability.values.all { it })
+        assertTrue(readiness.fuelRateAvailable)
+        assertTrue(readiness.unavailableCommands.isEmpty())
+        assertEquals(
+            listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0") +
+                listOf("010D", "010C", "012F", "0105", "015E"),
+            socket.writtenCommands
+        )
+        scope.cancel()
+    }
+
+    @Test
+    fun `readiness reports unsupported adapter and telemetry commands without failing`() =
+        runTest(testDispatcher) {
+            val scope = monitoringScope()
+            val repository = createRepository(scope)
+            socket.respond("ATZ", "ELM327 v1.5")
+            listOf("ATE0", "ATL0", "ATS0", "ATH0", "ATSP0").forEach {
+                socket.respond(it, "OK")
+            }
+            socket.respond("ATH0", "?")
+            assertTrue(repository.connect(device).isSuccess)
+            listOf(
+                "010D" to "410D00",
+                "010C" to "410C0000",
+                "012F" to "412F00",
+                "0105" to "410500",
+                "015E" to "NO DATA"
+            ).forEach { (command, response) -> socket.respond(command, response) }
+
+            val readiness: ObdCommandReadiness = repository.checkReadiness()
+
+            assertEquals(listOf("ATH0", "015E"), readiness.unavailableCommands)
+            assertFalse(readiness.fuelRateAvailable)
+            assertEquals(11, socket.writtenCommands.size)
+            scope.cancel()
+        }
 
     @Test
     fun `connect failure closes socket and returns failure`() = runTest(testDispatcher) {

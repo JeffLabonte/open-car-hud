@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jefflabonte.versa_hud.domain.model.ObdMetrics
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.model.TripData
 import com.jefflabonte.versa_hud.domain.model.TripTransition
 import com.jefflabonte.versa_hud.domain.repository.TripRepository
@@ -21,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -248,7 +250,8 @@ class VersahudViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.CONNECTING,
-                    connectionFailure = null
+                    connectionFailure = null,
+                    obdReadiness = null
                 )
             }
             establishConnection(device, attempt)
@@ -305,18 +308,9 @@ class VersahudViewModel @Inject constructor(
         if (result.isSuccess) {
             Log.i(TAG, "Connection successful")
             recoveryOverlayRequested = false
-            getObdMetricsUseCase.startMonitoring()
-
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    connectionFailure = null,
-                    currentDestination = AppDestinations.DASHBOARD,
-                    atzInfo = manageConnectionUseCase.getAtzInfo(),
-                    connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
-                    lastUpdateMillis = timeProvider.nowMillis()
-                )
-            }
+            val readiness = manageConnectionUseCase.checkReadiness()
+            if (attempt != connectionAttempt) return
+            applyConnectedState(device, readiness)
         } else {
             Log.e(TAG, "Connection failed")
             _uiState.update { it.copy(
@@ -390,16 +384,8 @@ class VersahudViewModel @Inject constructor(
                     manageConnectionUseCase.connect(device)
                 }
                 if (result.isSuccess) {
-                    getObdMetricsUseCase.startMonitoring()
-                    _uiState.update {
-                        it.copy(
-                            connectionStatus = ConnectionStatus.CONNECTED,
-                            currentDestination = AppDestinations.DASHBOARD,
-                            atzInfo = manageConnectionUseCase.getAtzInfo(),
-                            connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
-                            lastUpdateMillis = timeProvider.nowMillis()
-                        )
-                    }
+                    val readiness = manageConnectionUseCase.checkReadiness()
+                    applyConnectedState(device, readiness)
                     recoveryOverlayRequested = false
                     return@launch
                 }
@@ -412,6 +398,32 @@ class VersahudViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private suspend fun applyConnectedState(
+        device: BluetoothDevice,
+        readiness: ObdCommandReadiness
+    ) {
+        val fuelTankCapacityLiters = settingsRepository.fuelTankCapacityLiters.first()
+        val needsFuelCapacity = !readiness.fuelRateAvailable && fuelTankCapacityLiters == null
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.CONNECTED,
+                connectionFailure = null,
+                currentDestination = if (needsFuelCapacity) {
+                    AppDestinations.SETTINGS
+                } else {
+                    AppDestinations.DASHBOARD
+                },
+                showNav = if (needsFuelCapacity) true else it.showNav,
+                atzInfo = manageConnectionUseCase.getAtzInfo(),
+                connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
+                lastUpdateMillis = timeProvider.nowMillis(),
+                fuelTankCapacityLiters = fuelTankCapacityLiters,
+                obdReadiness = readiness
+            )
+        }
+        getObdMetricsUseCase.startMonitoring()
     }
 
     /**
@@ -547,10 +559,18 @@ class VersahudViewModel @Inject constructor(
                 isCarOn = (metrics.rpm ?: 0) > CalculateTripStatsUseCase.ENGINE_ON_RPM_THRESHOLD,
                 currentSpeed = metrics.speed,
                 tripData = result.tripData,
-                currentDestination = when (result.transition) {
-                    TripTransition.STARTED -> AppDestinations.DASHBOARD
-                    TripTransition.ENDED -> AppDestinations.SUMMARY
-                    null -> it.currentDestination
+                currentDestination = if (
+                    it.currentDestination == AppDestinations.SETTINGS &&
+                    it.fuelTankCapacityRequired &&
+                    result.transition != TripTransition.ENDED
+                ) {
+                    AppDestinations.SETTINGS
+                } else {
+                    when (result.transition) {
+                        TripTransition.STARTED -> AppDestinations.DASHBOARD
+                        TripTransition.ENDED -> AppDestinations.SUMMARY
+                        null -> it.currentDestination
+                    }
                 },
                 showNav = if (result.transition == TripTransition.ENDED) true else it.showNav,
                 lastUpdateMillis = now,

@@ -66,6 +66,8 @@ fun SettingsScreen(
     savedTrips: List<TripData>,
     onDeleteTrip: (TripData) -> Unit,
     fuelTankCapacityLiters: Double? = null,
+    fuelTankCapacityRequired: Boolean = false,
+    unavailableObdCommands: List<String>? = null,
     onFuelTankCapacityChanged: (Double?) -> Unit = {},
     savedTripsLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADED,
     onRetrySavedTrips: () -> Unit = {},
@@ -133,6 +135,38 @@ fun SettingsScreen(
             .background(colors.background)
             .padding(16.dp)
     ) {
+        unavailableObdCommands?.let { commands ->
+            Text(
+                text = if (commands.isEmpty()) {
+                    stringResource(
+                        com.jefflabonte.versa_hud.R.string.obd_commands_available
+                    )
+                } else {
+                    stringResource(
+                        com.jefflabonte.versa_hud.R.string.obd_commands_unavailable,
+                        commands.joinToString()
+                    )
+                },
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
+                color = if (commands.isEmpty()) colors.primary else colors.error
+            )
+        }
+        if (fuelTankCapacityRequired) {
+            Text(
+                text = stringResource(
+                    com.jefflabonte.versa_hud.R.string.obd_fuel_capacity_required
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                color = colors.error
+            )
+        }
+
         Text(
             text = stringResource(com.jefflabonte.versa_hud.R.string.saved_trips),
             style = MaterialTheme.typography.headlineMedium.copy(color = colors.onBackground),

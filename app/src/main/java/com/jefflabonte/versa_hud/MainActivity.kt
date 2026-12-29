@@ -338,6 +338,8 @@ fun VersahudApp(
                             savedTrips = savedTripsState.items,
                             onDeleteTrip = { viewModel.deleteTrip(it) },
                             fuelTankCapacityLiters = uiState.fuelTankCapacityLiters,
+                            fuelTankCapacityRequired = uiState.fuelTankCapacityRequired,
+                            unavailableObdCommands = uiState.obdReadiness?.unavailableCommands,
                             onFuelTankCapacityChanged = viewModel::setFuelTankCapacityLiters,
                             savedTripsLoadStatus = savedTripsState.status,
                             onRetrySavedTrips = viewModel::refreshSavedTrips,

@@ -1,6 +1,7 @@
 package com.jefflabonte.versa_hud.domain.usecase
 
 import android.bluetooth.BluetoothDevice
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.repository.ObdRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
@@ -44,6 +45,14 @@ class ManageConnectionUseCaseTest {
 
         assertTrue(result.isFailure)
         coVerify(exactly = 0) { settingsRepository.saveLastDeviceAddress(any()) }
+    }
+
+    @Test
+    fun `checkReadiness delegates to obd repository`() = runTest {
+        val readiness = ObdCommandReadiness(mapOf("015E" to false))
+        coEvery { obdRepository.checkReadiness() } returns readiness
+
+        assertEquals(readiness, useCase.checkReadiness())
     }
 
     @Test
