@@ -66,10 +66,13 @@ fun SettingsScreen(
     savedTrips: List<TripData>,
     onDeleteTrip: (TripData) -> Unit,
     fuelTankCapacityLiters: Double? = null,
+    fuelTankCapacityRequired: Boolean = false,
+    unavailableObdCommands: List<String>? = null,
     onFuelTankCapacityChanged: (Double?) -> Unit = {},
     savedTripsLoadStatus: CollectionLoadStatus = CollectionLoadStatus.LOADED,
     onRetrySavedTrips: () -> Unit = {},
-    onReturnToMonitoring: () -> Unit = {}
+    onReturnToMonitoring: () -> Unit = {},
+    fleetSection: @Composable () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
@@ -132,6 +135,38 @@ fun SettingsScreen(
             .background(colors.background)
             .padding(16.dp)
     ) {
+        unavailableObdCommands?.let { commands ->
+            Text(
+                text = if (commands.isEmpty()) {
+                    stringResource(
+                        com.jefflabonte.versa_hud.R.string.obd_commands_available
+                    )
+                } else {
+                    stringResource(
+                        com.jefflabonte.versa_hud.R.string.obd_commands_unavailable,
+                        commands.joinToString()
+                    )
+                },
+                modifier = Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                },
+                color = if (commands.isEmpty()) colors.primary else colors.error
+            )
+        }
+        if (fuelTankCapacityRequired) {
+            Text(
+                text = stringResource(
+                    com.jefflabonte.versa_hud.R.string.obd_fuel_capacity_required
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                color = colors.error
+            )
+        }
+
         Text(
             text = stringResource(com.jefflabonte.versa_hud.R.string.saved_trips),
             style = MaterialTheme.typography.headlineMedium.copy(color = colors.onBackground),
@@ -204,6 +239,7 @@ fun SettingsScreen(
             )
         }
         Spacer(Modifier.height(16.dp))
+        fleetSection()
 
         if (savedTripsLoadStatus == CollectionLoadStatus.LOADING) {
             Box(
@@ -385,6 +421,21 @@ private fun TripItem(trip: TripData, onDelete: () -> Unit) {
                     modifier = Modifier.weight(1f),
                     value = trip.coolantTempCurrent ?: "--"
                 )
+                trip.gpsDistanceKm?.let { gpsDistanceKm ->
+                    TripStat(
+                        label = stringResource(
+                            com.jefflabonte.versa_hud.R.string.trip_gps_distance
+                        ),
+                        modifier = Modifier.weight(1f),
+                        value = stringResource(
+                            com.jefflabonte.versa_hud.R.string.trip_distance_value,
+                            NumberFormat.getNumberInstance(locale).apply {
+                                minimumFractionDigits = 2
+                                maximumFractionDigits = 2
+                            }.format(gpsDistanceKm)
+                        )
+                    )
+                }
             }
         }
 

@@ -5,12 +5,14 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.jefflabonte.versa_hud.domain.model.ObdMetrics
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.model.TripData
 import com.jefflabonte.versa_hud.domain.model.TripTransition
 import com.jefflabonte.versa_hud.domain.repository.TripRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
 import com.jefflabonte.versa_hud.domain.system.TimeProvider
+import com.jefflabonte.versa_hud.domain.system.TripRecorder
 import com.jefflabonte.versa_hud.domain.usecase.CalculateTripStatsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.GetObdMetricsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.ManageConnectionUseCase
@@ -20,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -44,7 +47,8 @@ class VersahudViewModel @Inject constructor(
     private val tripRepository: TripRepository,
     private val bluetoothDeviceSource: BluetoothDeviceSource,
     private val timeProvider: TimeProvider,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val tripRecorder: TripRecorder
 ) : ViewModel() {
 
     private val TAG = "VersahudViewModel"
@@ -249,7 +253,8 @@ class VersahudViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     connectionStatus = ConnectionStatus.CONNECTING,
-                    connectionFailure = null
+                    connectionFailure = null,
+                    obdReadiness = null
                 )
             }
             establishConnection(device, attempt)
@@ -306,18 +311,9 @@ class VersahudViewModel @Inject constructor(
         if (result.isSuccess) {
             Log.i(TAG, "Connection successful")
             recoveryOverlayRequested = false
-            getObdMetricsUseCase.startMonitoring()
-
-            _uiState.update {
-                it.copy(
-                    connectionStatus = ConnectionStatus.CONNECTED,
-                    connectionFailure = null,
-                    currentDestination = AppDestinations.DASHBOARD,
-                    atzInfo = manageConnectionUseCase.getAtzInfo(),
-                    connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
-                    lastUpdateMillis = timeProvider.nowMillis()
-                )
-            }
+            val readiness = manageConnectionUseCase.checkReadiness()
+            if (attempt != connectionAttempt) return
+            applyConnectedState(device, readiness)
         } else {
             Log.e(TAG, "Connection failed")
             _uiState.update { it.copy(
@@ -392,16 +388,8 @@ class VersahudViewModel @Inject constructor(
                     manageConnectionUseCase.connect(device)
                 }
                 if (result.isSuccess) {
-                    getObdMetricsUseCase.startMonitoring()
-                    _uiState.update {
-                        it.copy(
-                            connectionStatus = ConnectionStatus.CONNECTED,
-                            currentDestination = AppDestinations.DASHBOARD,
-                            atzInfo = manageConnectionUseCase.getAtzInfo(),
-                            connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
-                            lastUpdateMillis = timeProvider.nowMillis()
-                        )
-                    }
+                    val readiness = manageConnectionUseCase.checkReadiness()
+                    applyConnectedState(device, readiness)
                     recoveryOverlayRequested = false
                     return@launch
                 }
@@ -414,6 +402,32 @@ class VersahudViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private suspend fun applyConnectedState(
+        device: BluetoothDevice,
+        readiness: ObdCommandReadiness
+    ) {
+        val fuelTankCapacityLiters = settingsRepository.fuelTankCapacityLiters.first()
+        val needsFuelCapacity = !readiness.fuelRateAvailable && fuelTankCapacityLiters == null
+        _uiState.update {
+            it.copy(
+                connectionStatus = ConnectionStatus.CONNECTED,
+                connectionFailure = null,
+                currentDestination = if (needsFuelCapacity) {
+                    AppDestinations.SETTINGS
+                } else {
+                    AppDestinations.DASHBOARD
+                },
+                showNav = if (needsFuelCapacity) true else it.showNav,
+                atzInfo = manageConnectionUseCase.getAtzInfo(),
+                connectedDeviceName = bluetoothDeviceSource.displayName(device) ?: device.address,
+                lastUpdateMillis = timeProvider.nowMillis(),
+                fuelTankCapacityLiters = fuelTankCapacityLiters,
+                obdReadiness = readiness
+            )
+        }
+        getObdMetricsUseCase.startMonitoring()
     }
 
     /**
@@ -471,17 +485,26 @@ class VersahudViewModel @Inject constructor(
 
     // region Trip persistence
 
+    override fun onCleared() {
+        tripRecorder.finish(_uiState.value.tripData)
+    }
+
     /**
      * Persists the current trip once. Guarded so that:
      * - never-initialized or zero-distance trips are never written (no garbage rows),
      * - the same trip cannot be saved twice (END transition + disconnect fallback).
      */
     fun saveTripSummary(trip: TripData? = null) {
+        // Ends the recording immediately, even when the trip itself is not worth saving.
+        val gpsDistance = tripRecorder.finish(trip ?: _uiState.value.tripData)
         viewModelScope.launch {
             tripSaveMutex.withLock {
-                val tripToSave = trip ?: _uiState.value.tripData
+                var tripToSave = trip ?: _uiState.value.tripData
                 if (!tripToSave.isInitialized || tripSaved) return@withLock
                 if (tripToSave.distanceKm <= 0.0 && tripToSave.fuelConsumedLiters <= 0.0) return@withLock
+                // Fleet tracking is optional: its failure must not lose the trip.
+                val gpsDistanceKm = runCatching { gpsDistance.await() }.getOrNull()
+                tripToSave = tripToSave.copy(gpsDistanceKm = gpsDistanceKm)
 
                 try {
                     tripRepository.insertTrip(tripToSave)
@@ -523,6 +546,7 @@ class VersahudViewModel @Inject constructor(
         when (result.transition) {
             TripTransition.STARTED -> {
                 tripSaved = false
+                tripRecorder.start(result.tripData.startTimeMillis ?: now)
                 Log.i(TAG, "Trip started")
             }
             TripTransition.ENDED -> {
@@ -551,10 +575,18 @@ class VersahudViewModel @Inject constructor(
                 isCarOn = (metrics.rpm ?: 0) > CalculateTripStatsUseCase.ENGINE_ON_RPM_THRESHOLD,
                 currentSpeed = metrics.speed,
                 tripData = result.tripData,
-                currentDestination = when (result.transition) {
-                    TripTransition.STARTED -> AppDestinations.DASHBOARD
-                    TripTransition.ENDED -> AppDestinations.SUMMARY
-                    null -> it.currentDestination
+                currentDestination = if (
+                    it.currentDestination == AppDestinations.SETTINGS &&
+                    it.fuelTankCapacityRequired &&
+                    result.transition != TripTransition.ENDED
+                ) {
+                    AppDestinations.SETTINGS
+                } else {
+                    when (result.transition) {
+                        TripTransition.STARTED -> AppDestinations.DASHBOARD
+                        TripTransition.ENDED -> AppDestinations.SUMMARY
+                        null -> it.currentDestination
+                    }
                 },
                 showNav = if (result.transition == TripTransition.ENDED) true else it.showNav,
                 lastUpdateMillis = now,

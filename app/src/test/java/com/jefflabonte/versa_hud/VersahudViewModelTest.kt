@@ -2,12 +2,15 @@ package com.jefflabonte.versa_hud
 
 import android.bluetooth.BluetoothDevice
 import app.cash.turbine.test
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.model.ObdMetrics
 import com.jefflabonte.versa_hud.domain.model.TripData
 import com.jefflabonte.versa_hud.domain.repository.TripRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
 import com.jefflabonte.versa_hud.domain.system.TimeProvider
+import com.jefflabonte.versa_hud.domain.system.TripRecorder
+import kotlinx.coroutines.CompletableDeferred
 import com.jefflabonte.versa_hud.domain.usecase.CalculateTripStatsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.GetObdMetricsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.ManageConnectionUseCase
@@ -49,6 +52,9 @@ class VersahudViewModelTest {
     private val tripRepository: TripRepository = mockk(relaxed = true)
     private val settingsRepository: SettingsRepository = mockk(relaxed = true)
     private val bluetoothDeviceSource: BluetoothDeviceSource = mockk(relaxed = true)
+    private val tripRecorder: TripRecorder = mockk(relaxed = true) {
+        every { finish(any()) } returns CompletableDeferred(value = null)
+    }
 
     // The trip state machine is pure logic: use the real implementation so
     // scenario tests exercise realistic trip lifecycle behavior.
@@ -74,6 +80,7 @@ class VersahudViewModelTest {
         every { tripRepository.getAllTrips() } returns flowOf(emptyList())
         every { getObdMetricsUseCase() } returns metricsFlow
         every { settingsRepository.fuelTankCapacityLiters } returns capacityFlow
+        coEvery { manageConnectionUseCase.checkReadiness() } returns readyObdCommands()
         every { bluetoothDeviceSource.displayName(any()) } returns "Mock OBD"
         every { bluetoothDeviceSource.isEnabled() } returns true
         every { bluetoothDeviceSource.pairedDevices() } returns emptyList()
@@ -95,7 +102,20 @@ class VersahudViewModelTest {
         tripRepository,
         bluetoothDeviceSource,
         timeProvider,
-        testDispatcher as CoroutineDispatcher
+        testDispatcher as CoroutineDispatcher,
+        tripRecorder
+    )
+
+    private fun readyObdCommands(
+        fuelRateAvailable: Boolean = true,
+        unavailableCommand: String? = null
+    ) = ObdCommandReadiness(
+        commandAvailability = buildMap {
+            listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0", "010D", "010C", "012F", "0105")
+                .forEach { put(it, true) }
+            put("015E", fuelRateAvailable)
+            unavailableCommand?.let { put(it, false) }
+        }
     )
 
     @Test
@@ -210,6 +230,66 @@ class VersahudViewModelTest {
                 assertEquals(AppDestinations.DASHBOARD, state.currentDestination)
                 assertEquals("Mock OBD", state.connectedDeviceName)
             }
+            verify { getObdMetricsUseCase.startMonitoring() }
+        }
+
+    @Test
+    fun `unavailable fuel rate with missing capacity opens settings and prompts for input`() =
+        runTest(testDispatcher) {
+            coEvery { manageConnectionUseCase.connect(testDevice) } returns Result.success("ATZ OK")
+            coEvery { manageConnectionUseCase.isConnected() } returns true
+            coEvery { manageConnectionUseCase.checkReadiness() } returns readyObdCommands(
+                fuelRateAvailable = false
+            )
+
+            viewModel.connectToDevice(testDevice)
+            advanceUntilIdle()
+
+            assertEquals(AppDestinations.SETTINGS, viewModel.uiState.value.currentDestination)
+            assertTrue(viewModel.uiState.value.fuelTankCapacityRequired)
+            assertEquals(listOf("015E"), viewModel.uiState.value.obdReadiness?.unavailableCommands)
+            verify { getObdMetricsUseCase.startMonitoring() }
+
+            metricsFlow.value = ObdMetrics(rpm = 1200, speed = 0)
+            advanceUntilIdle()
+            assertEquals(AppDestinations.SETTINGS, viewModel.uiState.value.currentDestination)
+
+            viewModel.setDestination(AppDestinations.DASHBOARD)
+            metricsFlow.value = ObdMetrics(rpm = 1300, speed = 0)
+            advanceUntilIdle()
+            assertEquals(AppDestinations.DASHBOARD, viewModel.uiState.value.currentDestination)
+        }
+
+    @Test
+    fun `saved capacity avoids settings redirect when fuel rate is unavailable`() =
+        runTest(testDispatcher) {
+            capacityFlow.value = 45.0
+            coEvery { manageConnectionUseCase.connect(testDevice) } returns Result.success("ATZ OK")
+            coEvery { manageConnectionUseCase.checkReadiness() } returns readyObdCommands(
+                fuelRateAvailable = false
+            )
+
+            viewModel.connectToDevice(testDevice)
+            advanceUntilIdle()
+
+            assertEquals(AppDestinations.DASHBOARD, viewModel.uiState.value.currentDestination)
+            assertFalse(viewModel.uiState.value.fuelTankCapacityRequired)
+            assertEquals(45.0, viewModel.uiState.value.fuelTankCapacityLiters)
+        }
+
+    @Test
+    fun `unavailable optional metric does not block dashboard or monitoring`() =
+        runTest(testDispatcher) {
+            coEvery { manageConnectionUseCase.connect(testDevice) } returns Result.success("ATZ OK")
+            coEvery { manageConnectionUseCase.checkReadiness() } returns
+                readyObdCommands(unavailableCommand = "012F")
+
+            viewModel.connectToDevice(testDevice)
+            advanceUntilIdle()
+
+            assertEquals(AppDestinations.DASHBOARD, viewModel.uiState.value.currentDestination)
+            assertFalse(viewModel.uiState.value.fuelTankCapacityRequired)
+            assertEquals(listOf("012F"), viewModel.uiState.value.obdReadiness?.unavailableCommands)
             verify { getObdMetricsUseCase.startMonitoring() }
         }
 

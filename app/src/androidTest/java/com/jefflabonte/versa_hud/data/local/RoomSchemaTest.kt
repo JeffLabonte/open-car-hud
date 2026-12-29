@@ -26,7 +26,28 @@ class RoomSchemaTest {
         }
     }
 
+    @Test
+    fun migratesFromVersion1KeepingTrips() {
+        migrationTestHelper.createDatabase(DATABASE_NAME, 1).use { database ->
+            database.execSQL(
+                "INSERT INTO trips (distanceKm, fuelConsumedLiters) VALUES (12.5, 1.0)"
+            )
+        }
+
+        migrationTestHelper.runMigrationsAndValidate(
+            DATABASE_NAME,
+            2,
+            true,
+            MIGRATION_1_2
+        ).use { database ->
+            database.query("SELECT gpsDistanceKm FROM trips").use { cursor ->
+                check(cursor.moveToFirst() && cursor.isNull(0))
+            }
+        }
+    }
+
     private companion object {
-        const val DATABASE_NAME = "versahud_db"
+        // MigrationTestHelper deletes this database, so it must never be the app's own.
+        const val DATABASE_NAME = "migration_test_db"
     }
 }
