@@ -59,12 +59,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jefflabonte.versa_hud.ui.BluetoothScreen
 import com.jefflabonte.versa_hud.ui.InfoScreen
 import com.jefflabonte.versa_hud.ui.OfflineScreen
 import com.jefflabonte.versa_hud.ui.SettingsScreen
 import com.jefflabonte.versa_hud.ui.DashboardScreen
+import com.jefflabonte.versa_hud.ui.FleetSettingsSection
 import com.jefflabonte.versa_hud.ui.theme.VersahudTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
@@ -89,6 +91,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onDestroy() {
+        // The trip ends with the ViewModel, so there is nothing left to keep alive.
+        if (isFinishing) TripRecordingService.setRunning(this, false)
+        super.onDestroy()
+    }
 }
 
 internal fun requiredPermissions(sdkInt: Int = Build.VERSION.SDK_INT): Array<String> {
@@ -111,15 +119,35 @@ private fun Context.hasRequiredPermissions(): Boolean {
  */
 @Composable
 fun VersahudApp(
-    viewModel: VersahudViewModel = hiltViewModel()
+    viewModel: VersahudViewModel = hiltViewModel(),
+    fleetViewModel: FleetViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val activity = context as? ComponentActivity
     val lifecycleOwner = LocalLifecycleOwner.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val fleetState by fleetViewModel.uiState.collectAsStateWithLifecycle()
     val adaptiveInfo = currentWindowAdaptiveInfo()
     var permanentlyDenied by remember { mutableStateOf(false) }
     var permissionRequestAttempted by remember { mutableStateOf(false) }
+
+    // Offline counts as active so that reconnecting can start the next trip with the screen off.
+    val linkActive = uiState.connectionStatus in setOf(
+        ConnectionStatus.CONNECTED,
+        ConnectionStatus.STALE,
+        ConnectionStatus.OFFLINE
+    )
+    // Also runs on every resume, in case a start from the background was refused.
+    LifecycleResumeEffect(fleetState.settings.enabled, linkActive) {
+        val locationGranted = context.checkSelfPermission(
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        TripRecordingService.setRunning(
+            context,
+            fleetState.settings.enabled && linkActive && locationGranted
+        )
+        onPauseOrDispose { }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -315,6 +343,18 @@ fun VersahudApp(
                             onRetrySavedTrips = viewModel::refreshSavedTrips,
                             onReturnToMonitoring = {
                                 viewModel.setDestination(AppDestinations.DASHBOARD)
+                            },
+                            fleetSection = {
+                                val testResult by fleetViewModel.testResult
+                                    .collectAsStateWithLifecycle()
+                                FleetSettingsSection(
+                                    state = fleetState,
+                                    testResult = testResult,
+                                    onSave = fleetViewModel::save,
+                                    onLocationDenied = fleetViewModel::onLocationDenied,
+                                    onTestConnection = fleetViewModel::testConnection,
+                                    onClearTestResult = fleetViewModel::clearTestResult
+                                )
                             }
                         )
                     }

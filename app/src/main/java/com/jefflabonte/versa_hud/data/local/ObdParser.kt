@@ -1,5 +1,7 @@
 package com.jefflabonte.versa_hud.data.local
 
+import com.jefflabonte.versa_hud.domain.model.normaliseVin
+
 /**
  * Utility object for parsing raw ELM327/OBD-II PID responses into typed values.
  */
@@ -35,6 +37,30 @@ object ObdParser {
         return (256.0 * payload[0] + payload[1]) / 20.0
     }
 
+    /**
+     * Parses a Mode 09 PID 02 reply, either CAN multi-frame (`0:4902…`, `1:…`) or
+     * legacy protocols (several `4902NN` lines).
+     */
+    fun parseVinValue(response: String): String? {
+        val lines = response.split('\r', '\n').map(::cleanResponse).filter { it.isNotEmpty() }
+        val frames = lines.filter { FRAME_PREFIX.containsMatchIn(it) }
+        val data = if (frames.isNotEmpty()) {
+            val joined = frames.joinToString("") { it.substringAfter(':') }
+            // Skip the "4902" marker and the data item count.
+            joined.substringAfter("4902", "").drop(2)
+        } else {
+            lines.filter { it.startsWith("4902") }.joinToString("") { it.drop(6) }
+        }
+
+        val vin = data.chunked(2)
+            .map { it.toIntOrNull(16) ?: return null }
+            .filter { it != 0 }
+            .take(VIN_LENGTH)
+            .map { it.toChar() }
+            .joinToString("")
+        return normaliseVin(vin)?.takeIf { it.length == VIN_LENGTH }
+    }
+
     private fun parsePayload(response: String, marker: String, byteCount: Int): List<Int>? {
         val clean = cleanResponse(response)
         val markerIndex = clean.indexOf(marker)
@@ -51,4 +77,6 @@ object ObdParser {
     }
 
     private const val HEX_DIGITS = "0123456789ABCDEF"
+    private const val VIN_LENGTH = 17
+    private val FRAME_PREFIX = Regex("^[0-9A-F]:")
 }

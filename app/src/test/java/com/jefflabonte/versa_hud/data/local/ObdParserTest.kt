@@ -86,6 +86,29 @@ class ObdParserTest {
     }
 
     @Test
+    fun `parse vin from CAN multi-frame reply`() {
+        val response = "014\r0: 49 02 01 31 48 47\r1: 43 4D 38 32 36 33 33\r" +
+            "2: 41 30 30 34 33 35 32\r>"
+
+        assertEquals("1HGCM82633A004352", ObdParser.parseVinValue(response))
+    }
+
+    @Test
+    fun `parse vin from legacy protocol reply`() {
+        val response = "49 02 01 00 00 00 31\r49 02 02 48 47 43 4D\r49 02 03 38 32 36 33\r" +
+            "49 02 04 33 41 30 30\r49 02 05 34 33 35 32\r>"
+
+        assertEquals("1HGCM82633A004352", ObdParser.parseVinValue(response))
+    }
+
+    @Test
+    fun `missing, truncated or malformed vin returns null`() {
+        assertNull(ObdParser.parseVinValue("NO DATA\r>"))
+        assertNull(ObdParser.parseVinValue("014\r0: 49 02 01 31 48 47\r1: 43 4D 38\r>"))
+        assertNull(ObdParser.parseVinValue("49 02 01 ZZ 00 00 31\r>"))
+    }
+
+    @Test
     fun `control characters and incomplete markers do not produce values`() {
         assertNull(ObdParser.parseSpeedValue("\u0000\u0001ATZ\u0002"))
         assertNull(ObdParser.parseRpmValue("41 0C 1A"))

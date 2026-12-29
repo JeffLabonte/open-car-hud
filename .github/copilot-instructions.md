@@ -101,8 +101,9 @@ with Room. Keep both behind their domain repository interfaces.
 
 - Permission requests belong in the Activity layer. On Android 12 and newer,
   request `BLUETOOTH_CONNECT`. On older Android versions, the legacy
-  `BLUETOOTH` and `BLUETOOTH_ADMIN` manifest permissions are sufficient; do not
-  request runtime location permission.
+  `BLUETOOTH` and `BLUETOOTH_ADMIN` manifest permissions are sufficient;
+  Bluetooth does not need runtime location permission. Location is requested
+  only when the user enables fleet tracking (`ui/FleetSettingsSection.kt`).
 - Device discovery is intentionally limited to already-paired devices:
   `AndroidBluetoothDeviceSource` reads bonded devices and connects to them; it
   does not scan for new devices.
@@ -154,12 +155,20 @@ with Room. Keep both behind their domain repository interfaces.
 - Room stores trip history through `RoomTripRepository`. `TripEntity` uses an
   auto-generated integer ID, and entity/domain conversions preserve the
   initialized state of loaded trips.
-- The Room database is currently version 1 with schema export disabled. Any
-  persisted-shape change must account for existing installations and update the
-  database version/migration strategy rather than silently changing columns.
+- The Room database is currently version 2 with schema export under
+  `app/schemas`. Any persisted-shape change must account for existing
+  installations and update the database version/migration strategy rather than
+  silently changing columns.
 - Never persist an uninitialized trip, an empty trip with both distance and fuel
   consumed at or below zero, or the same trip more than once. Link-loss
   finalisation must set the end time and engine-off state before saving.
+
+### Fleet tracking
+
+- Opt-in and off by default. Behaviour and the open-car-fleet API contract are in
+  `docs/fleet_telemetry.md`; keep both sides of the contract in step.
+- Tracking is optional: its failures must never prevent a local trip from being
+  saved. Never log the device token or location data.
 
 ### OBD parsing
 

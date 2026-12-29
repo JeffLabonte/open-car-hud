@@ -12,6 +12,9 @@ interface ObdRepository {
     fun isConnected(): Boolean
     fun getAtzInfo(): String
 
+    /** The vehicle's VIN, or null when not connected or the car does not report one. */
+    suspend fun readVin(): String?
+
     /**
      * Cancels polling and closes the socket. Suspend-safe: blocking close
      * is dispatched to the IO dispatcher internally.

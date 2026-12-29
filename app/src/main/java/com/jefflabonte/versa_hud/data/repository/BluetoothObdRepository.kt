@@ -46,6 +46,7 @@ class BluetoothObdRepository @Inject constructor(
 
     private var socket: ObdSocket? = null
     private var atzInfo: String = "Not Connected"
+    private var vin: String? = null
     private val socketMutex = Mutex()
 
     private val _metricsFlow = MutableStateFlow<ObdMetrics?>(null)
@@ -112,6 +113,23 @@ class BluetoothObdRepository @Inject constructor(
         pollingJob = null
     }
 
+    override suspend fun readVin(): String? = vin ?: try {
+        runCommand {
+            val activeSocket = socket ?: return@runCommand null
+            activeSocket.write("0902\r".toByteArray())
+            try {
+                ObdParser.parseVinValue(readResponse(activeSocket, VIN_READ_TIMEOUT_MS))
+            } catch (e: IOException) {
+                // Discard a late reply so it is not read as the next command's answer.
+                while (activeSocket.available() > 0) activeSocket.read()
+                throw e
+            }
+        }.also { vin = it }
+    } catch (e: IOException) {
+        Log.w(TAG, "VIN read failed")
+        null
+    }
+
     /** Reads one full metrics snapshot; individual field failures become nulls. */
     private suspend fun pollMetricsOnce(): ObdMetrics = withContext(ioDispatcher) {
         val startTime = System.currentTimeMillis()
@@ -170,13 +188,13 @@ class BluetoothObdRepository @Inject constructor(
      * The available()/sleep polling loop implements the read timeout on the
      * IO dispatcher thread, where blocking is acceptable.
      */
-    private fun readResponse(activeSocket: ObdSocket): String {
+    private fun readResponse(activeSocket: ObdSocket, timeoutMs: Long = READ_TIMEOUT_MS): String {
         val startTime = System.currentTimeMillis()
         val response = StringBuilder()
         var promptSeen = false
 
         try {
-            while (System.currentTimeMillis() - startTime < READ_TIMEOUT_MS) {
+            while (System.currentTimeMillis() - startTime < timeoutMs) {
                 if (activeSocket.available() > 0) {
                     val byte = activeSocket.read()
                     if (byte == -1) break
@@ -210,6 +228,7 @@ class BluetoothObdRepository @Inject constructor(
                 Log.w(TAG, "Error closing socket")
             } finally {
                 socket = null
+                vin = null
                 atzInfo = "Disconnected"
                 _metricsFlow.value = null
             }
@@ -218,6 +237,7 @@ class BluetoothObdRepository @Inject constructor(
 
     private companion object {
         const val READ_TIMEOUT_MS = 2000L
+        const val VIN_READ_TIMEOUT_MS = 5000L
         const val POLL_INTERVAL_MS = 10L
         const val MAX_RESPONSE_LENGTH = 4096
     }

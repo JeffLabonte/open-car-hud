@@ -22,7 +22,8 @@ BluetoothObdRepository (data layer — I/O only)
 | Presentation | `VersahudViewModel`, `ui/`, `ui/theme/` | Stateless Composables, `VersahudUiState` (single source of truth), `DeviceUi`/`DashboardContext` view models |
 | Domain | `domain/` | `ObdMetrics`, `TripData`, `TripStateResult`/`TripTransition`, repository interfaces, use cases (`CalculateTripStatsUseCase`, `ManageConnectionUseCase`, `GetObdMetricsUseCase`), `BluetoothDeviceSource` abstraction |
 | Data | `data/` | `BluetoothObdRepository` (+ `ObdSocket` test seam), `ObdParser`, `RoomTripRepository` + Room DB, `DataStoreSettingsRepository`, `AndroidBluetoothDeviceSource` |
-| DI | `di/` | Hilt modules (`DatabaseModule`, `RepositoryModule`, `CoroutinesModule`) |
+| DI | `di/` | Hilt modules (`DatabaseModule`, `RepositoryModule`, `CoroutinesModule`, `FleetModule`) |
+| Fleet tracking (opt-in) | `data/fleet/`, `TripRecordingService`, `FleetViewModel` | GPS recording, offline queue and upload to open-car-fleet; see [docs/fleet_telemetry.md](docs/fleet_telemetry.md) |
 
 ## Connection Lifecycle (`ConnectionStatus`)
 

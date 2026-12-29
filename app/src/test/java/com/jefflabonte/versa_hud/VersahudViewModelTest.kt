@@ -8,6 +8,8 @@ import com.jefflabonte.versa_hud.domain.repository.TripRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
 import com.jefflabonte.versa_hud.domain.system.TimeProvider
+import com.jefflabonte.versa_hud.domain.system.TripRecorder
+import kotlinx.coroutines.CompletableDeferred
 import com.jefflabonte.versa_hud.domain.usecase.CalculateTripStatsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.GetObdMetricsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.ManageConnectionUseCase
@@ -49,6 +51,9 @@ class VersahudViewModelTest {
     private val tripRepository: TripRepository = mockk(relaxed = true)
     private val settingsRepository: SettingsRepository = mockk(relaxed = true)
     private val bluetoothDeviceSource: BluetoothDeviceSource = mockk(relaxed = true)
+    private val tripRecorder: TripRecorder = mockk(relaxed = true) {
+        every { finish(any()) } returns CompletableDeferred(value = null)
+    }
 
     // The trip state machine is pure logic: use the real implementation so
     // scenario tests exercise realistic trip lifecycle behavior.
@@ -95,7 +100,8 @@ class VersahudViewModelTest {
         tripRepository,
         bluetoothDeviceSource,
         timeProvider,
-        testDispatcher as CoroutineDispatcher
+        testDispatcher as CoroutineDispatcher,
+        tripRecorder
     )
 
     @Test

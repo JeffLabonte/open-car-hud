@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     id("jacoco")
@@ -99,6 +100,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.androidx.work.runtime.ktx)
 
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter.api)
@@ -144,7 +147,7 @@ tasks.register<JacocoReport>("jacocoTestReport") {
         "**/data/bluetooth/**",
         "**/data/system/**",
         "**/data/local/AppDatabase*",
-        "**/data/repository/DataStoreSettingsRepository*"
+        "**/data/repository/DataStore*Repository*"
     )
 
     val classDirs = listOf(
@@ -176,7 +179,7 @@ tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
         "**/data/bluetooth/**",
         "**/data/system/**",
         "**/data/local/AppDatabase*",
-        "**/data/repository/DataStoreSettingsRepository*"
+        "**/data/repository/DataStore*Repository*"
     )
 
     val classDirs = listOf(

@@ -5,6 +5,10 @@ Open Car HUD has two persistence boundaries:
 - Preferences DataStore stores the last successfully connected adapter address.
 - Room stores completed trip history.
 
+Fleet tracking adds its own encrypted-token settings in the same DataStore and an
+upload queue (`fleet_trips`, `fleet_points`) in the same Room database. See
+[fleet_telemetry.md](fleet_telemetry.md).
+
 Both are accessed through domain repository interfaces. UI code should not read
 DataStore or Room directly.
 
@@ -28,13 +32,13 @@ Keep the key/store names stable unless a deliberate migration is planned.
 delegates persistence to `TripDao`. Trips are ordered by start time descending
 and can be inserted or deleted through the repository.
 
-The database is currently named `versahud_db`, version 1, and uses an
+The database is currently named `versahud_db`, version 2, and uses an
 auto-generated integer trip ID. Stored trips are converted back to initialized
 domain trips when loaded. Room schema export is enabled under `app/schemas`.
 
 Before changing the entity or database version:
 
-1. Establish a reviewable schema export process.
+1. Commit the exported schema.
 2. Add and test a Room migration.
 3. Preserve existing user data during upgrades.
 

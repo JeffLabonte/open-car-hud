@@ -11,6 +11,7 @@ import com.jefflabonte.versa_hud.domain.repository.TripRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
 import com.jefflabonte.versa_hud.domain.system.TimeProvider
+import com.jefflabonte.versa_hud.domain.system.TripRecorder
 import com.jefflabonte.versa_hud.domain.usecase.CalculateTripStatsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.GetObdMetricsUseCase
 import com.jefflabonte.versa_hud.domain.usecase.ManageConnectionUseCase
@@ -44,7 +45,8 @@ class VersahudViewModel @Inject constructor(
     private val tripRepository: TripRepository,
     private val bluetoothDeviceSource: BluetoothDeviceSource,
     private val timeProvider: TimeProvider,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    private val tripRecorder: TripRecorder
 ) : ViewModel() {
 
     private val TAG = "VersahudViewModel"
@@ -462,17 +464,26 @@ class VersahudViewModel @Inject constructor(
 
     // region Trip persistence
 
+    override fun onCleared() {
+        tripRecorder.finish(_uiState.value.tripData)
+    }
+
     /**
      * Persists the current trip once. Guarded so that:
      * - never-initialized or zero-distance trips are never written (no garbage rows),
      * - the same trip cannot be saved twice (END transition + disconnect fallback).
      */
     fun saveTripSummary(trip: TripData? = null) {
+        // Ends the recording immediately, even when the trip itself is not worth saving.
+        val gpsDistance = tripRecorder.finish(trip ?: _uiState.value.tripData)
         viewModelScope.launch {
             tripSaveMutex.withLock {
-                val tripToSave = trip ?: _uiState.value.tripData
+                var tripToSave = trip ?: _uiState.value.tripData
                 if (!tripToSave.isInitialized || tripSaved) return@withLock
                 if (tripToSave.distanceKm <= 0.0 && tripToSave.fuelConsumedLiters <= 0.0) return@withLock
+                // Fleet tracking is optional: its failure must not lose the trip.
+                val gpsDistanceKm = runCatching { gpsDistance.await() }.getOrNull()
+                tripToSave = tripToSave.copy(gpsDistanceKm = gpsDistanceKm)
 
                 tripRepository.insertTrip(tripToSave)
                 tripSaved = true
@@ -507,6 +518,7 @@ class VersahudViewModel @Inject constructor(
         when (result.transition) {
             TripTransition.STARTED -> {
                 tripSaved = false
+                tripRecorder.start(result.tripData.startTimeMillis ?: now)
                 Log.i(TAG, "Trip started")
             }
             TripTransition.ENDED -> {
