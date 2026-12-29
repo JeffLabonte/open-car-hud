@@ -47,6 +47,7 @@ class RoomSchemaTest {
     }
 
     private companion object {
-        const val DATABASE_NAME = "versahud_db"
+        // MigrationTestHelper deletes this database, so it must never be the app's own.
+        const val DATABASE_NAME = "migration_test_db"
     }
 }
