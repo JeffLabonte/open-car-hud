@@ -68,6 +68,9 @@
     <string name="fuel_tank_capacity_save_failed">Fuel tank capacity was not saved. Enter a positive capacity or leave blank.</string>
     <string name="fuel_tank_capacity_saved">Fuel tank capacity saved.</string>
     <string name="fuel_tank_capacity_removed">Fuel tank capacity removed.</string>
+    <string name="obd_commands_available">All adapter setup and vehicle data commands responded successfully.</string>
+    <string name="obd_commands_unavailable">These adapter or vehicle data commands were unavailable: %1$s</string>
+    <string name="obd_fuel_capacity_required">Fuel-rate data is unavailable. Enter your vehicle\'s fuel tank capacity in litres to estimate fuel use.</string>
     <string name="trip_distance">Distance</string>
     <string name="trip_fuel">Fuel</string>
     <string name="trip_coolant">Coolant</string>

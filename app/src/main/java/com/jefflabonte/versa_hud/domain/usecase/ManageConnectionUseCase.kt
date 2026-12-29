@@ -1,6 +1,7 @@
 package com.jefflabonte.versa_hud.domain.usecase
 
 import android.bluetooth.BluetoothDevice
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.repository.ObdRepository
 import com.jefflabonte.versa_hud.domain.repository.SettingsRepository
 import com.jefflabonte.versa_hud.domain.system.BluetoothDeviceSource
@@ -17,8 +18,11 @@ class ManageConnectionUseCase @Inject constructor(
         if (result.isSuccess) {
             settingsRepository.saveLastDeviceAddress(device.address)
         }
+
         return result
     }
+
+    suspend fun checkReadiness(): ObdCommandReadiness = obdRepository.checkReadiness()
 
     /** Resolves the last successfully connected device, or null when none saved. */
     suspend fun getSavedDevice(): BluetoothDevice? {

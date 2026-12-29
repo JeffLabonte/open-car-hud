@@ -6,6 +6,7 @@ import com.jefflabonte.versa_hud.data.bluetooth.ObdSocketFactory
 import com.jefflabonte.versa_hud.data.local.ObdParser
 import com.jefflabonte.versa_hud.di.ApplicationScope
 import com.jefflabonte.versa_hud.di.IoDispatcher
+import com.jefflabonte.versa_hud.domain.model.ObdCommandReadiness
 import com.jefflabonte.versa_hud.domain.model.ObdMetrics
 import com.jefflabonte.versa_hud.domain.repository.ObdRepository
 import android.bluetooth.BluetoothDevice
@@ -47,6 +48,7 @@ class BluetoothObdRepository @Inject constructor(
     private var socket: ObdSocket? = null
     private var atzInfo: String = "Not Connected"
     private var vin: String? = null
+    private var adapterCommandAvailability: Map<String, Boolean> = emptyMap()
     private val socketMutex = Mutex()
 
     private val _metricsFlow = MutableStateFlow<ObdMetrics?>(null)
@@ -71,12 +73,14 @@ class BluetoothObdRepository @Inject constructor(
             Log.i(TAG, "Bluetooth socket connected.")
 
             socketMutex.withLock {
-                atzInfo = sendCommandLocked("ATZ")
-                sendCommandLocked("ATE0")
-                sendCommandLocked("ATL0")
-                sendCommandLocked("ATS0")
-                sendCommandLocked("ATH0")
-                sendCommandLocked("ATSP0")
+                val setupResponses = linkedMapOf<String, String>()
+                ADAPTER_SETUP_COMMANDS.forEach { command ->
+                    setupResponses[command] = sendCommandLocked(command)
+                }
+                atzInfo = setupResponses["ATZ"].orEmpty()
+                adapterCommandAvailability = setupResponses.mapValues { (command, response) ->
+                    isAdapterCommandAcknowledged(command, response)
+                }
             }
 
             Result.success(atzInfo)
@@ -111,6 +115,27 @@ class BluetoothObdRepository @Inject constructor(
     override fun stopMonitoring() {
         pollingJob?.cancel()
         pollingJob = null
+    }
+
+    override suspend fun checkReadiness(): ObdCommandReadiness = withContext(ioDispatcher) {
+        socketMutex.withLock {
+            val commandAvailability = adapterCommandAvailability.toMutableMap()
+            READINESS_PROBES.forEach { (command, isAvailable) ->
+                if (!isConnected()) {
+                    commandAvailability[command] = false
+                    return@forEach
+                }
+
+                val response = try {
+                    sendCommandLocked(command)
+                } catch (e: IOException) {
+                    Log.w(TAG, "Readiness probe failed for $command", e)
+                    ""
+                }
+                commandAvailability[command] = isAvailable(response)
+            }
+            ObdCommandReadiness(commandAvailability)
+        }
     }
 
     override suspend fun readVin(): String? = vin ?: try {
@@ -229,6 +254,7 @@ class BluetoothObdRepository @Inject constructor(
             } finally {
                 socket = null
                 vin = null
+                adapterCommandAvailability = emptyMap()
                 atzInfo = "Disconnected"
                 _metricsFlow.value = null
             }
@@ -236,6 +262,25 @@ class BluetoothObdRepository @Inject constructor(
     }
 
     private companion object {
+        val ADAPTER_SETUP_COMMANDS = listOf("ATZ", "ATE0", "ATL0", "ATS0", "ATH0", "ATSP0")
+        val READINESS_PROBES: List<Pair<String, (String) -> Boolean>> = listOf(
+            "010D" to { ObdParser.parseSpeedValue(it) != null },
+            "010C" to { ObdParser.parseRpmValue(it) != null },
+            "012F" to { ObdParser.parseFuelLevelValue(it) != null },
+            "0105" to { ObdParser.parseCoolantTemperatureValue(it) != null },
+            "015E" to { ObdParser.parseFuelRateValue(it) != null }
+        )
+
+        fun isAdapterCommandAcknowledged(command: String, response: String): Boolean {
+            val normalized = response.trim().uppercase()
+            if (normalized.isEmpty() ||
+                listOf("?", "ERROR", "UNABLE", "NO DATA").any { normalized.contains(it) }
+            ) {
+                return false
+            }
+            return command == "ATZ" || normalized.lineSequence().any { it.trim() == "OK" }
+        }
+
         const val READ_TIMEOUT_MS = 2000L
         const val VIN_READ_TIMEOUT_MS = 5000L
         const val POLL_INTERVAL_MS = 10L

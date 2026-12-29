@@ -18,9 +18,11 @@ The repository:
 2. Serialises command exchanges with a mutex.
 3. Initialises the adapter with `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, and
    `ATSP0`.
-4. Sends each command with a carriage return.
-5. Reads until the ELM327 `>` prompt or the read timeout.
-6. Polls supported PIDs every two seconds while monitoring is active.
+4. Checks each setup reply and probes the five telemetry commands once before
+   regular monitoring begins.
+5. Sends each command with a carriage return.
+6. Reads until the ELM327 `>` prompt or the read timeout.
+7. Polls supported PIDs every two seconds while monitoring is active.
 
 `stopMonitoring()` cancels polling but keeps the socket open. `close()` cancels
 polling before closing the socket and clears the current metrics.
@@ -37,6 +39,9 @@ polling before closing the socket and clears the current metrics.
 
 Each PID is independent. A failed or unsupported PID becomes `null` while
 other fields in the same `ObdMetrics` snapshot remain usable.
+The one-time readiness result is shown in Settings. When fuel-rate data is
+unavailable and no fuel-tank capacity is configured, the app opens Settings
+and asks the user to enter the capacity used for fuel-level fallback estimates.
 
 ## Response parsing
 
