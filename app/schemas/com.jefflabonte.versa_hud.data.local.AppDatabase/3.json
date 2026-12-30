@@ -1,0 +1,291 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "8ed028e2aba31ebee59dfc4677027ba6",
+    "entities": [
+      {
+        "tableName": "trips",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `distanceKm` REAL NOT NULL, `fuelConsumedLiters` REAL NOT NULL, `coolantTempStartC` TEXT, `coolantTempCurrent` TEXT, `fuelLevelStart` REAL, `fuelLevelCurrent` REAL, `engineTemperatureCurrentC` INTEGER, `engineLoadCurrentPercent` REAL, `controlModuleVoltage` REAL, `diagnosticTroubleCodesJson` TEXT, `warningLightOn` INTEGER, `startTimeMillis` INTEGER, `endTimeMillis` INTEGER, `lastKnownTimestamp` INTEGER, `gpsDistanceKm` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceKm",
+            "columnName": "distanceKm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fuelConsumedLiters",
+            "columnName": "fuelConsumedLiters",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "coolantTempStartC",
+            "columnName": "coolantTempStartC",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coolantTempCurrent",
+            "columnName": "coolantTempCurrent",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fuelLevelStart",
+            "columnName": "fuelLevelStart",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fuelLevelCurrent",
+            "columnName": "fuelLevelCurrent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "engineTemperatureCurrentC",
+            "columnName": "engineTemperatureCurrentC",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "engineLoadCurrentPercent",
+            "columnName": "engineLoadCurrentPercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "controlModuleVoltage",
+            "columnName": "controlModuleVoltage",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "diagnosticTroubleCodesJson",
+            "columnName": "diagnosticTroubleCodesJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "warningLightOn",
+            "columnName": "warningLightOn",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "startTimeMillis",
+            "columnName": "startTimeMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endTimeMillis",
+            "columnName": "endTimeMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastKnownTimestamp",
+            "columnName": "lastKnownTimestamp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "gpsDistanceKm",
+            "columnName": "gpsDistanceKm",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "fleet_trips",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`clientTripId` TEXT NOT NULL, `vin` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `lastPointAt` INTEGER, `obdDistanceKm` REAL, `gpsDistanceKm` REAL, `fuelConsumedLiters` REAL, PRIMARY KEY(`clientTripId`))",
+        "fields": [
+          {
+            "fieldPath": "clientTripId",
+            "columnName": "clientTripId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vin",
+            "columnName": "vin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAt",
+            "columnName": "startedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAt",
+            "columnName": "endedAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastPointAt",
+            "columnName": "lastPointAt",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "obdDistanceKm",
+            "columnName": "obdDistanceKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gpsDistanceKm",
+            "columnName": "gpsDistanceKm",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fuelConsumedLiters",
+            "columnName": "fuelConsumedLiters",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "clientTripId"
+          ]
+        }
+      },
+      {
+        "tableName": "fleet_points",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`clientTripId` TEXT NOT NULL, `seq` INTEGER NOT NULL, `recordedAt` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `accuracyMeters` REAL, `altitudeMeters` REAL, `bearingDegrees` REAL, `gpsSpeedKmh` REAL, `obdSpeedKmh` INTEGER, `rpm` INTEGER, `fuelLevelPercent` REAL, `coolantTempC` INTEGER, `fuelRateLph` REAL, `engineTempC` INTEGER, `engineLoadPercent` REAL, `intakeAirTempC` INTEGER, `throttlePositionPercent` REAL, `voltageV` REAL, `diagnosticTroubleCodesJson` TEXT, `warningLightOn` INTEGER, `storedDtcCount` INTEGER, PRIMARY KEY(`clientTripId`, `seq`))",
+        "fields": [
+          {
+            "fieldPath": "clientTripId",
+            "columnName": "clientTripId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seq",
+            "columnName": "seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "recordedAt",
+            "columnName": "recordedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accuracyMeters",
+            "columnName": "accuracyMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "altitudeMeters",
+            "columnName": "altitudeMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "bearingDegrees",
+            "columnName": "bearingDegrees",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "gpsSpeedKmh",
+            "columnName": "gpsSpeedKmh",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "obdSpeedKmh",
+            "columnName": "obdSpeedKmh",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rpm",
+            "columnName": "rpm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fuelLevelPercent",
+            "columnName": "fuelLevelPercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "coolantTempC",
+            "columnName": "coolantTempC",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fuelRateLph",
+            "columnName": "fuelRateLph",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "engineTempC",
+            "columnName": "engineTempC",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "engineLoadPercent",
+            "columnName": "engineLoadPercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "intakeAirTempC",
+            "columnName": "intakeAirTempC",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "throttlePositionPercent",
+            "columnName": "throttlePositionPercent",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "voltageV",
+            "columnName": "voltageV",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "diagnosticTroubleCodesJson",
+            "columnName": "diagnosticTroubleCodesJson",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "warningLightOn",
+            "columnName": "warningLightOn",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "storedDtcCount",
+            "columnName": "storedDtcCount",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "clientTripId",
+            "seq"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8ed028e2aba31ebee59dfc4677027ba6')"
+    ]
+  }
+}

@@ -18,11 +18,12 @@ The repository:
 2. Serialises command exchanges with a mutex.
 3. Initialises the adapter with `ATZ`, `ATE0`, `ATL0`, `ATS0`, `ATH0`, and
    `ATSP0`.
-4. Checks each setup reply and probes the five telemetry commands once before
+4. Checks each setup reply and probes the five core telemetry commands once before
    regular monitoring begins.
 5. Sends each command with a carriage return.
 6. Reads until the ELM327 `>` prompt or the read timeout.
-7. Polls supported PIDs every two seconds while monitoring is active.
+7. Polls supported PIDs every two seconds while monitoring is active; the
+   extended diagnostic PIDs are sampled after the readiness pass.
 
 `stopMonitoring()` cancels polling but keeps the socket open. `close()` cancels
 polling before closing the socket and clears the current metrics.
@@ -36,6 +37,13 @@ polling before closing the socket and clears the current metrics.
 | Fuel level | `012F` | `412F` | `A * 100 / 255` |
 | Coolant temperature | `0105` | `4105` | `A - 40` °C |
 | Fuel rate | `015E` | `415E` | `((A * 256) + B) / 20` L/h |
+| Engine temperature | `015C` | `415C` | `A - 40` °C |
+| Engine load | `0104` | `4104` | `A * 100 / 255` % |
+| Intake-air temperature | `010F` | `410F` | `A - 40` °C |
+| Throttle position | `0111` | `4111` | `A * 100 / 255` % |
+| Control-module voltage | `0142` | `4142` | `((A * 256) + B) / 1000` V |
+| Warning/DTC count | `0101` | `4101` | MIL is bit 7; lower 7 bits are count |
+| Diagnostic trouble codes | `03` | `43` | Mode 03 two-byte DTC values |
 
 Each PID is independent. A failed or unsupported PID becomes `null` while
 other fields in the same `ObdMetrics` snapshot remain usable.

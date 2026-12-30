@@ -120,7 +120,18 @@ internal fun encodePoints(points: List<FleetPointEntity>): String = json.encodeT
                 rpm = it.rpm,
                 fuelLevelPercent = it.fuelLevelPercent,
                 coolantTempC = it.coolantTempC,
-                fuelRateLph = it.fuelRateLph
+                fuelRateLph = it.fuelRateLph,
+                engineTempC = it.engineTempC,
+                engineLoadPercent = it.engineLoadPercent,
+                intakeAirTempC = it.intakeAirTempC,
+                throttlePositionPercent = it.throttlePositionPercent,
+                batteryVoltageV = it.voltageV,
+                diagnosticTroubleCodes = it.diagnosticTroubleCodesJson
+                    ?.split(",")?.filter(String::isNotBlank),
+                warningStatus = it.warningLightOn?.let { active ->
+                    mapOf("check_engine" to active)
+                },
+                storedDtcCount = it.storedDtcCount
             )
         }
     )
@@ -161,5 +172,13 @@ private data class PointBody(
     val rpm: Int? = null,
     @SerialName("fuel_level_pct") val fuelLevelPercent: Float? = null,
     @SerialName("coolant_temp_c") val coolantTempC: Int? = null,
-    @SerialName("fuel_rate_lph") val fuelRateLph: Double? = null
+    @SerialName("fuel_rate_lph") val fuelRateLph: Double? = null,
+    @SerialName("engine_temp_c") val engineTempC: Int? = null,
+    @SerialName("engine_load_pct") val engineLoadPercent: Float? = null,
+    @SerialName("intake_air_temp_c") val intakeAirTempC: Int? = null,
+    @SerialName("throttle_position_pct") val throttlePositionPercent: Float? = null,
+    @SerialName("battery_voltage_v") val batteryVoltageV: Double? = null,
+    @SerialName("diagnostic_trouble_codes") val diagnosticTroubleCodes: List<String>? = null,
+    @SerialName("warning_status") val warningStatus: Map<String, Boolean>? = null,
+    @SerialName("stored_dtc_count") val storedDtcCount: Int? = null
 )

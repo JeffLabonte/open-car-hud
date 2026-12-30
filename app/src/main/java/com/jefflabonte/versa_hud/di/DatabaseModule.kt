@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.jefflabonte.versa_hud.data.local.AppDatabase
 import com.jefflabonte.versa_hud.data.local.FleetDao
 import com.jefflabonte.versa_hud.data.local.MIGRATION_1_2
+import com.jefflabonte.versa_hud.data.local.MIGRATION_2_3
 import com.jefflabonte.versa_hud.data.local.TripDao
 import dagger.Module
 import dagger.Provides
@@ -24,7 +25,7 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "versahud_db"
-        ).addMigrations(MIGRATION_1_2).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     }
 
     @Provides

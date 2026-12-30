@@ -57,6 +57,31 @@ class ObdParserTest {
     }
 
     @Test
+    fun `parse extended engine and electrical metrics`() {
+        assertEquals(92, ObdParser.parseEngineTemperatureValue("41 5C 84"))
+        assertEquals(50.2f, ObdParser.parseEngineLoadValue("41 04 80")!!, 0.1f)
+        assertEquals(20, ObdParser.parseIntakeAirTemperatureValue("41 0F 3C"))
+        assertEquals(50.2f, ObdParser.parseThrottlePositionValue("41 11 80")!!, 0.1f)
+        assertEquals(14.1, ObdParser.parseControlModuleVoltageValue("41 42 37 14")!!, 0.001)
+    }
+
+    @Test
+    fun `parse warning status and diagnostic trouble codes`() {
+        assertEquals(true to 2, ObdParser.parseWarningStatusValue("41 01 82 00 00 00"))
+        assertEquals(
+            listOf("P0301", "U0100"),
+            ObdParser.parseDiagnosticTroubleCodes("43 03 01 C1 00")
+        )
+    }
+
+    @Test
+    fun `unsupported extended responses are absent`() {
+        assertNull(ObdParser.parseEngineTemperatureValue("NO DATA"))
+        assertNull(ObdParser.parseWarningStatusValue("41 01"))
+        assertNull(ObdParser.parseDiagnosticTroubleCodes("NO DATA"))
+    }
+
+    @Test
     fun `parsers tolerate echos and newlines`() {
         // ELM327 echo mode: command may be repeated in the response.
         assertEquals(60, ObdParser.parseSpeedValue("010D\r41 0D 3C\r>"))

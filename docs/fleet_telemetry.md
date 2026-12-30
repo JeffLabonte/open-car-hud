@@ -74,13 +74,27 @@ At most 500 points. The server ignores duplicates of `(trip, seq)`.
       "rpm": 1800,
       "fuel_level_pct": 62.5,
       "coolant_temp_c": 88,
-      "fuel_rate_lph": 3.2
+      "fuel_rate_lph": 3.2,
+      "engine_temp_c": 92,
+      "engine_load_pct": 31.4,
+      "intake_air_temp_c": 27,
+      "throttle_position_pct": 18.0,
+      "battery_voltage_v": 14.1,
+      "diagnostic_trouble_codes": ["P0301"],
+      "warning_status": {"check_engine": true},
+      "stored_dtc_count": 1
     }
   ]
 }
 ```
 
 `200`: `{ "accepted": 1, "duplicates": 0 }`
+
+All vehicle and adapter readings are optional. If a PID is unsupported, malformed, or
+unavailable at a sample, its field is omitted; the app never estimates a missing reading.
+`diagnostic_trouble_codes` is an array of Mode 03 codes when available. GPS coordinates and trip distances are
+recorded independently: `gps_distance_km` is calculated from phone location fixes and
+`obd_distance_km` is calculated from OBD speed, so either may be absent.
 
 ### Error handling
 

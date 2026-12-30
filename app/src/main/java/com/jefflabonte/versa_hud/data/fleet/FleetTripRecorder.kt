@@ -167,7 +167,16 @@ class FleetTripRecorder @Inject constructor(
                 rpm = metrics?.rpm,
                 fuelLevelPercent = metrics?.fuelLevel,
                 coolantTempC = metrics?.coolantTemperature,
-                fuelRateLph = metrics?.fuelRate
+                fuelRateLph = metrics?.fuelRate,
+                engineTempC = metrics?.engineTemperature,
+                engineLoadPercent = metrics?.engineLoadPercent,
+                intakeAirTempC = metrics?.intakeAirTemperature,
+                throttlePositionPercent = metrics?.throttlePositionPercent,
+                voltageV = metrics?.controlModuleVoltage,
+                diagnosticTroubleCodesJson = metrics?.diagnosticTroubleCodes
+                    ?.joinToString(","),
+                warningLightOn = metrics?.warningLightOn,
+                storedDtcCount = metrics?.storedDtcCount
             )
         )
         session.pointCount++

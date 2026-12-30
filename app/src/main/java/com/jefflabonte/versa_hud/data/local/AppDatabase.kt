@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [TripEntity::class, FleetTripEntity::class, FleetPointEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,5 +32,23 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
                 "fuelLevelPercent REAL, coolantTempC INTEGER, fuelRateLph REAL, " +
                 "PRIMARY KEY(clientTripId, seq))"
         )
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE trips ADD COLUMN engineTemperatureCurrentC INTEGER")
+        db.execSQL("ALTER TABLE trips ADD COLUMN engineLoadCurrentPercent REAL")
+        db.execSQL("ALTER TABLE trips ADD COLUMN controlModuleVoltage REAL")
+        db.execSQL("ALTER TABLE trips ADD COLUMN diagnosticTroubleCodesJson TEXT")
+        db.execSQL("ALTER TABLE trips ADD COLUMN warningLightOn INTEGER")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN engineTempC INTEGER")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN engineLoadPercent REAL")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN intakeAirTempC INTEGER")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN throttlePositionPercent REAL")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN voltageV REAL")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN diagnosticTroubleCodesJson TEXT")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN warningLightOn INTEGER")
+        db.execSQL("ALTER TABLE fleet_points ADD COLUMN storedDtcCount INTEGER")
     }
 }

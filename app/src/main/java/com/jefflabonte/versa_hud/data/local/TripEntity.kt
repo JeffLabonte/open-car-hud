@@ -13,6 +13,11 @@ data class TripEntity(
     val coolantTempCurrent: String?,
     val fuelLevelStart: Float?,
     val fuelLevelCurrent: Float?,
+    val engineTemperatureCurrentC: Int?,
+    val engineLoadCurrentPercent: Float?,
+    val controlModuleVoltage: Double?,
+    val diagnosticTroubleCodesJson: String?,
+    val warningLightOn: Boolean?,
     val startTimeMillis: Long?,
     val endTimeMillis: Long?,
     val lastKnownTimestamp: Long?,
@@ -28,6 +33,11 @@ fun TripEntity.toDomain(): TripData = TripData(
     coolantTempCurrent = coolantTempCurrent,
     fuelLevelStart = fuelLevelStart,
     fuelLevelCurrent = fuelLevelCurrent,
+    engineTemperatureCurrentC = engineTemperatureCurrentC,
+    engineLoadCurrentPercent = engineLoadCurrentPercent,
+    controlModuleVoltage = controlModuleVoltage,
+    diagnosticTroubleCodes = diagnosticTroubleCodesJson?.let(::decodeDtcCodes),
+    warningLightOn = warningLightOn,
     startTimeMillis = startTimeMillis,
     endTimeMillis = endTimeMillis,
     lastKnownTimestamp = lastKnownTimestamp,
@@ -42,8 +52,18 @@ fun TripData.toEntity(): TripEntity = TripEntity(
     coolantTempCurrent = coolantTempCurrent,
     fuelLevelStart = fuelLevelStart,
     fuelLevelCurrent = fuelLevelCurrent,
+    engineTemperatureCurrentC = engineTemperatureCurrentC,
+    engineLoadCurrentPercent = engineLoadCurrentPercent,
+    controlModuleVoltage = controlModuleVoltage,
+    diagnosticTroubleCodesJson = diagnosticTroubleCodes?.let(::encodeDtcCodes),
+    warningLightOn = warningLightOn,
     startTimeMillis = startTimeMillis,
     endTimeMillis = endTimeMillis,
     lastKnownTimestamp = lastKnownTimestamp,
     gpsDistanceKm = gpsDistanceKm
 )
+
+private fun encodeDtcCodes(codes: List<String>): String = codes.joinToString(",")
+
+private fun decodeDtcCodes(value: String): List<String> =
+    value.split(',').filter(String::isNotBlank)

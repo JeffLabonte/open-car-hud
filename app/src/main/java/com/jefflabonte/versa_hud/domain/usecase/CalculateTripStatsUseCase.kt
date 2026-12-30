@@ -45,14 +45,24 @@ class CalculateTripStatsUseCase @Inject constructor() {
                     startTimeMillis = now,
                     lastKnownTimestamp = now,
                     coolantTempStartC = currentCoolantStr,
-                    coolantTempCurrent = currentCoolantStr
+                    coolantTempCurrent = currentCoolantStr,
+                    engineTemperatureCurrentC = metrics.engineTemperature,
+                    engineLoadCurrentPercent = metrics.engineLoadPercent,
+                    controlModuleVoltage = metrics.controlModuleVoltage,
+                    diagnosticTroubleCodes = metrics.diagnosticTroubleCodes,
+                    warningLightOn = metrics.warningLightOn
                 ) to TripTransition.STARTED
             }
             !carNowOn && wasRunning -> {
                 currentState.copy(
                     fuelLevelCurrent = metrics.fuelLevel,
                     endTimeMillis = now,
-                    coolantTempCurrent = currentCoolantStr
+                    coolantTempCurrent = currentCoolantStr,
+                    engineTemperatureCurrentC = metrics.engineTemperature ?: currentState.engineTemperatureCurrentC,
+                    engineLoadCurrentPercent = metrics.engineLoadPercent ?: currentState.engineLoadCurrentPercent,
+                    controlModuleVoltage = metrics.controlModuleVoltage ?: currentState.controlModuleVoltage,
+                    diagnosticTroubleCodes = metrics.diagnosticTroubleCodes ?: currentState.diagnosticTroubleCodes,
+                    warningLightOn = metrics.warningLightOn ?: currentState.warningLightOn
                 ) to TripTransition.ENDED
             }
             carNowOn && wasRunning -> {
@@ -113,19 +123,36 @@ class CalculateTripStatsUseCase @Inject constructor() {
                         fuelConsumedLiters = currentState.fuelConsumedLiters + fuel,
                         fuelLevelCurrent = metrics.fuelLevel ?: currentState.fuelLevelCurrent,
                         lastKnownTimestamp = now,
-                        coolantTempCurrent = currentCoolantStr
+                        coolantTempCurrent = currentCoolantStr,
+                        engineTemperatureCurrentC = metrics.engineTemperature ?: currentState.engineTemperatureCurrentC,
+                        engineLoadCurrentPercent = metrics.engineLoadPercent ?: currentState.engineLoadCurrentPercent,
+                        controlModuleVoltage = metrics.controlModuleVoltage ?: currentState.controlModuleVoltage,
+                        diagnosticTroubleCodes = metrics.diagnosticTroubleCodes ?: currentState.diagnosticTroubleCodes,
+                        warningLightOn = metrics.warningLightOn ?: currentState.warningLightOn
                     ) to null
                 } else {
                     currentState.copy(
                         fuelLevelCurrent = metrics.fuelLevel ?: currentState.fuelLevelCurrent,
                         lastKnownTimestamp = now,
-                        coolantTempCurrent = currentCoolantStr
+                        coolantTempCurrent = currentCoolantStr,
+                        engineTemperatureCurrentC = metrics.engineTemperature ?: currentState.engineTemperatureCurrentC,
+                        engineLoadCurrentPercent = metrics.engineLoadPercent ?: currentState.engineLoadCurrentPercent,
+                        controlModuleVoltage = metrics.controlModuleVoltage ?: currentState.controlModuleVoltage,
+                        diagnosticTroubleCodes = metrics.diagnosticTroubleCodes ?: currentState.diagnosticTroubleCodes,
+                        warningLightOn = metrics.warningLightOn ?: currentState.warningLightOn
                     ) to null
                 }
             }
             else -> {
                 if (currentState.isInitialized) {
-                    currentState.copy(coolantTempCurrent = currentCoolantStr) to null
+                    currentState.copy(
+                        coolantTempCurrent = currentCoolantStr,
+                        engineTemperatureCurrentC = metrics.engineTemperature ?: currentState.engineTemperatureCurrentC,
+                        engineLoadCurrentPercent = metrics.engineLoadPercent ?: currentState.engineLoadCurrentPercent,
+                        controlModuleVoltage = metrics.controlModuleVoltage ?: currentState.controlModuleVoltage,
+                        diagnosticTroubleCodes = metrics.diagnosticTroubleCodes ?: currentState.diagnosticTroubleCodes,
+                        warningLightOn = metrics.warningLightOn ?: currentState.warningLightOn
+                    ) to null
                 } else {
                     currentState to null
                 }

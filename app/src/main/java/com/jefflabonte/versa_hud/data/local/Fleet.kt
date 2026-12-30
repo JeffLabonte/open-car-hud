@@ -37,7 +37,15 @@ data class FleetPointEntity(
     val rpm: Int? = null,
     val fuelLevelPercent: Float? = null,
     val coolantTempC: Int? = null,
-    val fuelRateLph: Double? = null
+    val fuelRateLph: Double? = null,
+    val engineTempC: Int? = null,
+    val engineLoadPercent: Float? = null,
+    val intakeAirTempC: Int? = null,
+    val throttlePositionPercent: Float? = null,
+    val voltageV: Double? = null,
+    val diagnosticTroubleCodesJson: String? = null,
+    val warningLightOn: Boolean? = null,
+    val storedDtcCount: Int? = null
 )
 
 @Dao

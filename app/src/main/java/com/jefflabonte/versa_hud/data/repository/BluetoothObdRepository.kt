@@ -49,6 +49,7 @@ class BluetoothObdRepository @Inject constructor(
     private var atzInfo: String = "Not Connected"
     private var vin: String? = null
     private var adapterCommandAvailability: Map<String, Boolean> = emptyMap()
+    private var extendedMetricsEnabled = false
     private val socketMutex = Mutex()
 
     private val _metricsFlow = MutableStateFlow<ObdMetrics?>(null)
@@ -134,6 +135,10 @@ class BluetoothObdRepository @Inject constructor(
                 }
                 commandAvailability[command] = isAvailable(response)
             }
+            // The core readiness pass is deliberately kept short. Once it has
+            // completed, optional PIDs are sampled and unsupported replies map
+            // to null without affecting the rest of the snapshot.
+            extendedMetricsEnabled = true
             ObdCommandReadiness(commandAvailability)
         }
     }
@@ -158,12 +163,21 @@ class BluetoothObdRepository @Inject constructor(
     /** Reads one full metrics snapshot; individual field failures become nulls. */
     private suspend fun pollMetricsOnce(): ObdMetrics = withContext(ioDispatcher) {
         val startTime = System.currentTimeMillis()
+        val warningStatus = getWarningStatus()
         val metrics = ObdMetrics(
             speed = getSpeed(),
             rpm = getRPM(),
             fuelLevel = getFuelLevel(),
             coolantTemperature = getCoolantTemperature(),
-            fuelRate = getFuelRate()
+            fuelRate = getFuelRate(),
+            engineTemperature = getEngineTemperature(),
+            engineLoadPercent = getEngineLoad(),
+            intakeAirTemperature = getIntakeAirTemperature(),
+            throttlePositionPercent = getThrottlePosition(),
+            controlModuleVoltage = getControlModuleVoltage(),
+            diagnosticTroubleCodes = getDiagnosticTroubleCodes(),
+            warningLightOn = warningStatus?.first,
+            storedDtcCount = warningStatus?.second
         )
         metrics.copy(
             communicationDelayMs = System.currentTimeMillis() - startTime,
@@ -189,6 +203,41 @@ class BluetoothObdRepository @Inject constructor(
 
     private suspend fun getFuelRate(): Double? = runCommand {
         ObdParser.parseFuelRateValue(sendCommandLocked("015E"))
+    }
+
+    private suspend fun getEngineTemperature(): Int? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseEngineTemperatureValue(sendCommandLocked("015C"))
+    }
+
+    private suspend fun getEngineLoad(): Float? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseEngineLoadValue(sendCommandLocked("0104"))
+    }
+
+    private suspend fun getIntakeAirTemperature(): Int? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseIntakeAirTemperatureValue(sendCommandLocked("010F"))
+    }
+
+    private suspend fun getThrottlePosition(): Float? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseThrottlePositionValue(sendCommandLocked("0111"))
+    }
+
+    private suspend fun getControlModuleVoltage(): Double? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseControlModuleVoltageValue(sendCommandLocked("0142"))
+    }
+
+    private suspend fun getDiagnosticTroubleCodes(): List<String>? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseDiagnosticTroubleCodes(sendCommandLocked("03"))
+    }
+
+    private suspend fun getWarningStatus(): Pair<Boolean, Int>? = runCommand {
+        if (!extendedMetricsEnabled) return@runCommand null
+        ObdParser.parseWarningStatusValue(sendCommandLocked("0101"))
     }
 
     private suspend fun <T> runCommand(block: suspend () -> T?): T? = withContext(ioDispatcher) {
@@ -260,6 +309,7 @@ class BluetoothObdRepository @Inject constructor(
                 socket = null
                 vin = null
                 adapterCommandAvailability = emptyMap()
+                extendedMetricsEnabled = false
                 atzInfo = "Disconnected"
                 _metricsFlow.value = null
             }
