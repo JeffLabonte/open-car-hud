@@ -101,6 +101,10 @@
     <string name="fleet_server_url">Server URL</string>
     <string name="fleet_server_url_help">HTTPS only</string>
     <string name="fleet_token">Device API token</string>
+    <string name="fleet_scan_qr">Scan setup QR code</string>
+    <string name="fleet_qr_loaded">Setup loaded. Review the fields and save.</string>
+    <string name="fleet_qr_invalid">This QR code is not a valid Versahud setup code.</string>
+    <string name="fleet_qr_failed">Could not scan a QR code.</string>
     <string name="fleet_vin">VIN (optional)</string>
     <string name="fleet_vin_help">Used only if the car does not report its VIN</string>
     <string name="fleet_test">Test connection</string>

@@ -18,6 +18,14 @@ open-car-fleet. Cars are matched by VIN. The feature is opt-in and off by defaul
   (oldest dropped first).
 - The token is encrypted with an Android Keystore key.
 
+## QR setup
+
+The Django profile page can show a one-time setup QR code after creating a
+device token. In Fleet tracking settings, choose **Scan setup QR code**, review
+the server URL and token, then save. The QR payload is versioned JSON containing
+only the HTTPS server URL and device token; the VIN remains optional and can be
+read from OBD-II or entered manually.
+
 ## API contract v1
 
 Base URL: `https://<host>/api/v1/telemetry`. Every request sends

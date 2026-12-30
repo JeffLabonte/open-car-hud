@@ -41,6 +41,8 @@ import com.jefflabonte.versa_hud.domain.model.FleetIssue
 import com.jefflabonte.versa_hud.domain.model.FleetSettings
 import com.jefflabonte.versa_hud.domain.model.normaliseServerUrl
 import com.jefflabonte.versa_hud.domain.model.normaliseVin
+import com.jefflabonte.versa_hud.domain.model.parseFleetSetupQrPayload
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 
 /** Compact entry point for fleet tracking; the form opens in a dialog. */
 @Composable
@@ -109,6 +111,8 @@ private fun FleetSettingsDialog(
     var serverUrl by remember(initial) { mutableStateOf(initial.serverUrl) }
     var token by remember(initial) { mutableStateOf(initial.token) }
     var manualVin by remember(initial) { mutableStateOf(initial.manualVin) }
+    var scanMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val scanner = remember(context) { GmsBarcodeScanning.getClient(context) }
 
     val normalisedUrl = normaliseServerUrl(serverUrl)
     val urlValid = normalisedUrl != null || serverUrl.isBlank()
@@ -170,6 +174,38 @@ private fun FleetSettingsDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
+                TextButton(
+                    onClick = {
+                        scanMessage = null
+                        scanner.startScan()
+                            .addOnSuccessListener { barcode ->
+                                val scanned = barcode.rawValue?.let(::parseFleetSetupQrPayload)
+                                if (scanned == null) {
+                                    scanMessage = context.getString(R.string.fleet_qr_invalid)
+                                } else {
+                                    enabled = true
+                                    serverUrl = scanned.serverUrl
+                                    token = scanned.token
+                                    scanMessage = context.getString(R.string.fleet_qr_loaded)
+                                }
+                            }
+                            .addOnFailureListener {
+                                scanMessage = context.getString(R.string.fleet_qr_failed)
+                            }
+                    }
+                ) {
+                    Text(stringResource(R.string.fleet_scan_qr))
+                }
+                scanMessage?.let {
+                    Text(
+                        text = it,
+                        color = if (it == context.getString(R.string.fleet_qr_loaded)) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        }
+                    )
+                }
                 OutlinedTextField(
                     value = manualVin,
                     onValueChange = { manualVin = it },
