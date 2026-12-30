@@ -1,14 +1,23 @@
 package com.jefflabonte.versa_hud.ui
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,6 +28,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +44,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import com.jefflabonte.versa_hud.FleetTestResult
 import com.jefflabonte.versa_hud.FleetUiState
 import com.jefflabonte.versa_hud.R
@@ -42,7 +54,12 @@ import com.jefflabonte.versa_hud.domain.model.FleetSettings
 import com.jefflabonte.versa_hud.domain.model.normaliseServerUrl
 import com.jefflabonte.versa_hud.domain.model.normaliseVin
 import com.jefflabonte.versa_hud.domain.model.parseFleetSetupQrPayload
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Compact entry point for fleet tracking; the form opens in a dialog. */
 @Composable
@@ -112,7 +129,12 @@ private fun FleetSettingsDialog(
     var token by remember(initial) { mutableStateOf(initial.token) }
     var manualVin by remember(initial) { mutableStateOf(initial.manualVin) }
     var scanMessage by rememberSaveable { mutableStateOf<String?>(null) }
-    val scanner = remember(context) { GmsBarcodeScanning.getClient(context) }
+    var showScanner by rememberSaveable { mutableStateOf(false) }
+    val cameraPermissionRequiredMessage =
+        stringResource(R.string.fleet_camera_permission_required)
+    val invalidQrMessage = stringResource(R.string.fleet_qr_invalid)
+    val loadedQrMessage = stringResource(R.string.fleet_qr_loaded)
+    val failedQrMessage = stringResource(R.string.fleet_qr_failed)
 
     val normalisedUrl = normaliseServerUrl(serverUrl)
     val urlValid = normalisedUrl != null || serverUrl.isBlank()
@@ -136,6 +158,15 @@ private fun FleetSettingsDialog(
             onLocationDenied(edited())
         }
         onDismiss()
+    }
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            showScanner = true
+        } else {
+            scanMessage = cameraPermissionRequiredMessage
+        }
     }
 
     AlertDialog(
@@ -177,21 +208,13 @@ private fun FleetSettingsDialog(
                 TextButton(
                     onClick = {
                         scanMessage = null
-                        scanner.startScan()
-                            .addOnSuccessListener { barcode ->
-                                val scanned = barcode.rawValue?.let(::parseFleetSetupQrPayload)
-                                if (scanned == null) {
-                                    scanMessage = context.getString(R.string.fleet_qr_invalid)
-                                } else {
-                                    enabled = true
-                                    serverUrl = scanned.serverUrl
-                                    token = scanned.token
-                                    scanMessage = context.getString(R.string.fleet_qr_loaded)
-                                }
-                            }
-                            .addOnFailureListener {
-                                scanMessage = context.getString(R.string.fleet_qr_failed)
-                            }
+                        if (context.checkSelfPermission(Manifest.permission.CAMERA) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            showScanner = true
+                        } else {
+                            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
                     }
                 ) {
                     Text(stringResource(R.string.fleet_scan_qr))
@@ -199,7 +222,7 @@ private fun FleetSettingsDialog(
                 scanMessage?.let {
                     Text(
                         text = it,
-                        color = if (it == context.getString(R.string.fleet_qr_loaded)) {
+                        color = if (it == loadedQrMessage) {
                             MaterialTheme.colorScheme.primary
                         } else {
                             MaterialTheme.colorScheme.error
@@ -252,6 +275,129 @@ private fun FleetSettingsDialog(
             }
         }
     )
+
+    if (showScanner) {
+        QrScannerDialog(
+            onRawValue = { rawValue ->
+                val scanned = parseFleetSetupQrPayload(rawValue)
+                if (scanned == null) {
+                    scanMessage = invalidQrMessage
+                    showScanner = false
+                } else {
+                    enabled = true
+                    serverUrl = scanned.serverUrl
+                    token = scanned.token
+                    scanMessage = loadedQrMessage
+                    showScanner = false
+                }
+            },
+            onFailure = {
+                scanMessage = failedQrMessage
+                showScanner = false
+            },
+            onDismiss = { showScanner = false }
+        )
+    }
+}
+
+@Composable
+private fun QrScannerDialog(
+    onRawValue: (String) -> Unit,
+    onFailure: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.fleet_scan_qr)) },
+        text = {
+            Box(modifier = Modifier.fillMaxWidth().height(300.dp)) {
+                CameraPreview(onRawValue = onRawValue, onFailure = onFailure)
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+        }
+    )
+}
+
+@Composable
+@SuppressLint("UnsafeOptInUsageError")
+private fun CameraPreview(
+    onRawValue: (String) -> Unit,
+    onFailure: () -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val previewView = remember { PreviewView(context) }
+    val scanner = remember {
+        BarcodeScanning.getClient(
+            BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+        )
+    }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val completed = remember { AtomicBoolean(false) }
+
+    DisposableEffect(lifecycleOwner, scanner) {
+        val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+        val listener = Runnable {
+            runCatching {
+                val cameraProvider = cameraProviderFuture.get()
+                val preview = Preview.Builder().build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+                    val mediaImage = imageProxy.image
+                    if (mediaImage == null || completed.get()) {
+                        imageProxy.close()
+                        return@setAnalyzer
+                    }
+                    scanner.process(
+                        InputImage.fromMediaImage(
+                            mediaImage,
+                            imageProxy.imageInfo.rotationDegrees
+                        )
+                    ).addOnSuccessListener { barcodes ->
+                        barcodes.firstNotNullOfOrNull { it.rawValue }?.let { rawValue ->
+                            if (completed.compareAndSet(false, true)) {
+                                onRawValue(rawValue)
+                            }
+                        }
+                    }.addOnFailureListener {
+                        if (completed.compareAndSet(false, true)) onFailure()
+                    }.addOnCompleteListener {
+                        imageProxy.close()
+                    }
+                }
+                cameraProvider.unbindAll()
+                cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    analysis
+                )
+            }.onFailure {
+                if (completed.compareAndSet(false, true)) onFailure()
+            }
+        }
+        cameraProviderFuture.addListener(listener, ContextCompat.getMainExecutor(context))
+        onDispose {
+            completed.set(true)
+            if (cameraProviderFuture.isDone) {
+                runCatching { cameraProviderFuture.get().unbindAll() }
+            }
+            scanner.close()
+            analysisExecutor.shutdown()
+        }
+    }
+    AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 }
 
 private fun fleetPermissions(): Array<String> {

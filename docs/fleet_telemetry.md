@@ -26,6 +26,10 @@ the server URL and token, then save. The QR payload is versioned JSON containing
 only the HTTPS server URL and device token; the VIN remains optional and can be
 read from OBD-II or entered manually.
 
+Scanning uses the device camera with CameraX and the bundled on-device ML Kit
+barcode model, so it does not require Google Play Services. The first scan
+requests the Android camera permission.
+
 ## API contract v1
 
 Base URL: `https://<host>/api/v1/telemetry`. Every request sends
